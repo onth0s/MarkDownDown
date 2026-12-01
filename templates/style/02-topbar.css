@@ -5,6 +5,7 @@
   padding-right:max(22px, env(safe-area-inset-right));
   background:color-mix(in srgb,var(--bg) 86%,transparent);
   backdrop-filter:blur(18px); border-bottom:1px solid var(--border);
+  transition:background-color .2s ease, border-color .2s ease;
 }
 .brand { display:flex; align-items:center; gap:10px; font-weight:800; letter-spacing:-.02em; min-width:0; }
 .brand-logo {
@@ -22,6 +23,7 @@
   border:1px solid var(--border); background:var(--surface); color:var(--text);
   border-radius:10px; height:38px; padding:0 11px; cursor:pointer;
   display:inline-flex; align-items:center; justify-content:center;
+  transition:background-color .2s ease, color .2s ease, border-color .2s ease;
 }
 .tool-btn.icon-only {
   width:38px; padding:0; flex:none;

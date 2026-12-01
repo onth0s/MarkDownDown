@@ -24,6 +24,13 @@ describe('responsive CSS and inline KaTeX invariants', () => {
     expect(undefinedVars).toEqual([]);
   });
 
+  test('synchronizes background-color transitions between body, .sidebar, and .topbar', () => {
+    const css = buildCss('#3b82f6', '59, 130, 246');
+    expect(css).toMatch(/body\s*\{[^}]*transition:[^}]*background-color\s*\.2s\s+ease/);
+    expect(css).toMatch(/\.topbar\s*\{[^}]*transition:[^}]*background-color\s*\.2s\s+ease/);
+    expect(css).toMatch(/\.sidebar\s*\{[^}]*transition:[^}]*background-color\s+0\.2s\s+ease/);
+  });
+
   test('renders fitInlineMath runtime promotion with resize and fonts.ready hooks', () => {
     const js = buildJs('#3b82f6');
     expect(js).toContain('fitInlineMath');

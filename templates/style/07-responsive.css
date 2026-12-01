@@ -4,7 +4,7 @@
   .topbar { position:fixed; top:0; left:0; right:0; }
   .sidebar {
     position:fixed; left:-310px; top:64px; width:290px; z-index:45;
-    background:var(--bg); box-shadow:var(--shadow); transition:left .2s;
+    background:var(--bg); box-shadow:var(--shadow); transition:left .2s, background-color .2s ease, border-color .2s ease;
   }
   body.nav-open .sidebar { left:0; }
   body.nav-open { overflow:hidden; }
