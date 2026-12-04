@@ -38,21 +38,23 @@ describe('body content preserved verbatim (Gotcha #7)', () => {
 });
 
 describe('callout alert line breaks', () => {
-  test('consecutive "> ..." lines in a bare "[!]" alert break with <br>', () => {
+  test('consecutive "> ..." lines in a bare "[!]" alert wrap naturally without <br>', () => {
     const html = render('> [!]\n> Free as in **Freedom**.\n> Free as **free beer**.\n');
     expect(html).toContain('class="alert"');
-    expect(html).toContain('Free as in <strong>Freedom</strong>.<br>Free as <strong>free beer</strong>.');
+    expect(html).not.toContain('<br>');
+    expect(html).toContain('Free as in <strong>Freedom</strong>.\nFree as <strong>free beer</strong>.');
   });
 
-  test('titled alert breaks multi-line bodies with <br>', () => {
+  test('titled alert merges soft-wrapped lines without <br>', () => {
     const html = render('> [!NOTE]\n> First line.\n> Second line.\n');
     expect(html).toContain('alert-label');
-    expect(html).toContain('First line.<br>Second line.');
+    expect(html).not.toContain('<br>');
+    expect(html).toContain('First line.\nSecond line.');
   });
 
-  test('alert body keeps inline markdown across line breaks', () => {
-    const html = render('> [!WARNING]\n> **Bold** and `code`.\n> *Italic* too.\n');
-    expect(html).toContain('<strong>Bold</strong> and <code>code</code>.<br><em>Italic</em> too.');
+  test('explicit hardbreaks inside alerts still emit <br>', () => {
+    const html = render('> [!WARNING]\n> **Bold** and `code`.\\\n> *Italic* too.\n');
+    expect(html).toContain('<strong>Bold</strong> and <code>code</code>.<br>\n<em>Italic</em> too.');
   });
 
   test('blank-line-separated alert lines stay separate paragraphs without <br>', () => {
