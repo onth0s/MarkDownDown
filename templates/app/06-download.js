@@ -81,6 +81,14 @@ if (mddSkeletonEl && mddBrand && mddArticle) {
           // reason. Its text also mutates to "Link copied!" on click, which the
           // static extractor never sees either.
           if (n.classList && (
+            n.classList.contains('katex') ||
+            n.classList.contains('katex-display') ||
+            n.classList.contains('katex-error')
+          )) {
+            open = false;
+            continue;
+          }
+          if (n.classList && (
             n.classList.contains('heading-anchor') ||
             n.classList.contains('hero') ||
             n.classList.contains('mirror-block') ||

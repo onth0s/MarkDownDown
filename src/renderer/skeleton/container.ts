@@ -1,5 +1,5 @@
 import type Token from 'markdown-it/lib/token.mjs';
-import { findInBase, trailingWhitespace } from './locate.js';
+import { findInBase } from './locate.js';
 import { inlineSegments } from './inline.js';
 
 export interface ContainerScan {
@@ -35,6 +35,37 @@ export function scanContainer(tokens: Token[], open: number): ContainerScan {
 }
 
 /**
+ * Walk `base` across every line of `content` starting at `found`, returning
+ * the continuation-line prefixes stripped by markdown-it (e.g. `> `, `  `)
+ * and the exact end offset of `content` inside `base`.
+ */
+function measureInBase(base: string, content: string, found: number): { prefixes: string[]; end: number } {
+  const contentLines = content.split('\n');
+  const prefixes: string[] = [];
+  let pos = found + contentLines[0].length;
+  for (let k = 1; k < contentLines.length; k++) {
+    if (base[pos] === '\n') pos++;
+    const line = contentLines[k];
+    if (line === '') {
+      const nl = base.indexOf('\n', pos);
+      const lineEnd = nl < 0 ? base.length : nl;
+      prefixes.push(base.slice(pos, lineEnd));
+      pos = lineEnd;
+    } else {
+      const at = base.indexOf(line, pos);
+      if (at >= 0) {
+        prefixes.push(base.slice(pos, at));
+        pos = at + line.length;
+      } else {
+        prefixes.push('');
+        pos = Math.min(pos + line.length, base.length);
+      }
+    }
+  }
+  return { prefixes, end: pos };
+}
+
+/**
  * Walk a container (list / blockquote / table) against a verbatim slice of its
  * source lines.
  */
@@ -47,12 +78,32 @@ export function containerSegments(base: string, inlines: Token[]): { segs: (stri
     if (content === '') continue;
     const found = findInBase(base, content, cursor);
     segs.push(base.slice(cursor, found));
+    const { prefixes, end } = measureInBase(base, content, found);
     const r = inlineSegments(content, tok.children ?? []);
-    segs.push(...r.segs);
-    spans.push(...r.spans);
-    const ws = trailingWhitespace(base.slice(found), content);
+
+    if (prefixes.some((p) => p !== '')) {
+      let nlIdx = 0;
+      let spanIdx = 0;
+      const restorePrefixes = (s: string): string =>
+        s.replace(/\n/g, () => '\n' + (prefixes[nlIdx++] ?? ''));
+      for (const seg of r.segs) {
+        if (typeof seg === 'string') {
+          segs.push(restorePrefixes(seg));
+        } else {
+          segs.push(seg);
+          spans.push(restorePrefixes(r.spans[spanIdx++] ?? ''));
+        }
+      }
+    } else {
+      segs.push(...r.segs);
+      spans.push(...r.spans);
+    }
+
+    const tailNl = base.indexOf('\n', end);
+    const tailSlice = tailNl < 0 ? base.slice(end) : base.slice(end, tailNl);
+    const ws = /^[ \t]*$/.test(tailSlice) ? tailSlice : '';
     if (ws) segs.push(ws);
-    cursor = found + content.length + ws.length;
+    cursor = end + ws.length;
   }
   segs.push(base.slice(cursor));
   return { segs, spans };

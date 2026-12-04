@@ -334,4 +334,23 @@ describe('06-download.js (shipped client): right-click the logo downloads the so
     expect(before).toBe(EXPECTED_SOURCE);
     expect(before).not.toContain('Link copied!');
   });
+
+  test('skips .katex subtrees and keeps adjacent text nodes as separate runs', async () => {
+    const katex = new FakeEl('span', 'katex').append(
+      new FakeEl('span', 'katex-mathml').append(new FakeText('x^2')),
+      new FakeEl('span', 'katex-html').append(new FakeText('x2')),
+    );
+    const art = new FakeEl('article', 'article', 'article').append(
+      new FakeEl('p').append(new FakeText('Alpha '), katex, new FakeText(' Beta.')),
+    );
+    const sk = {
+      v: 1,
+      fm: '',
+      b: [-1, '$x^2$', -1, '\n'],
+      eol: '\n',
+      spans: {},
+    };
+    const { text } = await runClient({ name: 'math.mdd', skeleton: sk }, art).fire();
+    expect(text).toBe('Alpha $x^2$ Beta.\n');
+  });
 });

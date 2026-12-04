@@ -78,7 +78,7 @@ export function createMarkdownParser(): MarkdownIt {
           if (id) {
             const anchor = renderEnv.mirrorAnchorMap.get(id);
             if (anchor) {
-              dotHtml = ` <a href="#${escHtml(anchor.mirrorId)}" class="mirror-anchor-dot" data-mirror-target="${escHtml(anchor.mirrorId)}" title="View mirror probe: ${escHtml(anchor.title)}" aria-label="Mirror probe available"></a>`;
+              dotHtml = `<a href="#${escHtml(anchor.mirrorId)}" class="mirror-anchor-dot" data-mirror-target="${escHtml(anchor.mirrorId)}" title="View mirror probe: ${escHtml(anchor.title)}" aria-label="Mirror probe available"></a>`;
             }
           }
           break;

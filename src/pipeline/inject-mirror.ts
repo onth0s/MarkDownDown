@@ -194,7 +194,7 @@ export function injectMirrorBlocks(
         const anchor = anchorMap.get(id);
         if (!anchor) return fullMatch;
         const dotHtml =
-          ` <a href="#${escHtml(anchor.mirrorId)}" class="mirror-anchor-dot" data-mirror-target="${escHtml(anchor.mirrorId)}" title="View mirror probe: ${escHtml(anchor.title)}" aria-label="Mirror probe available"></a>`;
+          `<a href="#${escHtml(anchor.mirrorId)}" class="mirror-anchor-dot" data-mirror-target="${escHtml(anchor.mirrorId)}" title="View mirror probe: ${escHtml(anchor.title)}" aria-label="Mirror probe available"></a>`;
         return `<h${level}${attrs}>${innerHtml}${dotHtml}</h${level}>`;
       },
     );

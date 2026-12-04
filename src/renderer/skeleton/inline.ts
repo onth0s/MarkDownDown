@@ -23,11 +23,11 @@ export function inlineSegments(content: string, children: Token[]): { segs: (str
 
   const emitSpan = (until: number): boolean => {
     const span = content.slice(cursor, until);
-    const nl = span.indexOf('\n');
+    const nl = span.lastIndexOf('\n');
     let stripped = false;
     if (suppressNext && nl >= 0) {
       groupStart = cursor + nl;
-      segs.push(span.slice(0, nl) + span.slice(nl + 1));
+      segs.push(span.slice(0, nl));
       stripped = true;
     } else {
       segs.push(span);
@@ -47,9 +47,12 @@ export function inlineSegments(content: string, children: Token[]): { segs: (str
       }
       const nl = content.indexOf('\n', cursor);
       if (nl >= 0) {
-        if (!openMarker && i > 0) {
-          segs.push(PROSE);
-          spans.push(content.slice(nl, nl + 1));
+        if (!openMarker) {
+          if (nl > cursor) emitSpan(nl);
+          if (i > 0) {
+            segs.push(PROSE);
+            spans.push(content.slice(nl, nl + 1));
+          }
         }
         cursor = nl + 1;
         suppressNext = false;

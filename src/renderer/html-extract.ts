@@ -20,7 +20,7 @@ import { htmlDecode } from '../util/escape.js';
  *     between two inline elements, both of which DO have slots.
  */
 /** Strip balanced occurrences of a specific tag matching `openRe` (handles nested same-name tags). */
-function stripBalancedElement(html: string, openRe: RegExp, tagName: string): string {
+function stripBalancedElement(html: string, openRe: RegExp, tagName: string, replacement = ''): string {
   const closeTag = `</${tagName}>`;
   const tagRe = new RegExp(`<(\\/)?${tagName}\\b[^>]*>`, 'gi');
   let out = '';
@@ -48,6 +48,7 @@ function stripBalancedElement(html: string, openRe: RegExp, tagName: string): st
     if (endIdx === -1) {
       last = m.index + m[0].length;
     } else {
+      if (replacement) out += replacement;
       last = endIdx;
       openRe.lastIndex = endIdx;
     }
@@ -70,6 +71,8 @@ function stripChrome(html: string): string {
   body = stripBalancedElement(body, /<div\s+class="code-title-bar">/gi, 'div');
   body = stripBalancedElement(body, /<div\s+class="code-actions">/gi, 'div');
   body = stripBalancedElement(body, /<div\s+class="no-results"[^>]*>/gi, 'div');
+  body = stripBalancedElement(body, /<div\s+class="katex-error">/gi, 'div', '<katex/>');
+  body = stripBalancedElement(body, /<span\s+class="katex(?:-display|-error)?">/gi, 'span', '<katex/>');
   body = stripBalancedElement(body, /<script\b[^>]*>/gi, 'script');
   body = stripBalancedElement(body, /<style\b[^>]*>/gi, 'style');
   body = stripBalancedElement(body, /<textarea\b[^>]*>/gi, 'textarea');

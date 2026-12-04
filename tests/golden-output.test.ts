@@ -21,7 +21,7 @@ const TARGETS: GoldenTarget[] = [
     assetsDir: path.resolve(process.cwd(), 'showcase', 'assets'),
     title: 'Markdown++',
     accent: '#3b82f6',
-    expectedHash: '92665b0bdb27fd06b4284ce595f1f4daba6272e712e93a941257b886eb251d26',
+    expectedHash: '6f19b362b27226e9f3edccfb36f72af7d1e969a8440d02c773b9a32b76697a37',
   },
   {
     name: 'showcase/showcase.mdd',
@@ -29,7 +29,7 @@ const TARGETS: GoldenTarget[] = [
     assetsDir: path.resolve(process.cwd(), 'showcase', 'assets'),
     title: 'Capability Showcase',
     accent: '#8b5cf6',
-    expectedHash: '8c15c4ba9e454c50b039d9d317a1a22d3761a233fc7eaf2949d60cfcd3bbef0d',
+    expectedHash: 'ef9144bdbf15eb4b700fc0e575df7dfe5abba1ad7f9cef2781cf67d4ca6281c1',
   },
   {
     name: 'tests/fixtures/sample.mdd',
@@ -37,7 +37,7 @@ const TARGETS: GoldenTarget[] = [
     assetsDir: path.resolve(process.cwd(), 'tests', 'fixtures'),
     title: 'Sample Document',
     accent: '#3b82f6',
-    expectedHash: 'd87278f63e90214b5ebb3060ca49bab7488fa40f54b0d22bb158112f6a5123e6',
+    expectedHash: '6d1ca62ea126a5c8fee69c66864daf32f0d68013f9b3a0c0a1bcc7f025a506ca',
   },
   {
     name: 'tests/fixtures/download.mdd',
@@ -45,7 +45,7 @@ const TARGETS: GoldenTarget[] = [
     assetsDir: path.resolve(process.cwd(), 'tests', 'fixtures'),
     title: 'Download Test',
     accent: '#3b82f6',
-    expectedHash: 'aec4ce2c61e1912520b08c65cd07e3770736ccc48748f4d3cbcd86b153cd505f',
+    expectedHash: '7f48d296f0c101af00f1c0740ba2f9c1e642449e5333c43309bd71a2fd9e4dcd',
   },
 ];
 
