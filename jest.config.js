@@ -27,10 +27,10 @@ export default {
   coverageReporters: ['text', 'text-summary', 'lcov'],
   coverageThreshold: {
     global: {
-      branches: 70,
-      functions: 90,
-      lines: 85,
-      statements: 85,
+      branches: 75,
+      functions: 93,
+      lines: 89,
+      statements: 88,
     },
   },
 };
