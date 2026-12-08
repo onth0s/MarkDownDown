@@ -1,63 +1,13 @@
 import { DIAGRAM as C, CAP_RATIO, DESC_RATIO } from '../../constants.js';
 import { CompileError } from '../../util/error.js';
-import { boxOverlaps } from '../svg-helpers.js';
 import { parseInlineMarkdown, type FormattedSpan } from '../inline-markdown.js';
 import { measureInline, measureSpans, measureText, widestSpans, wrapSpansToWidth } from '../text-metrics.js';
 import type { DiagramModel, DiagramNode, DiagramTextLine, DiagramNodeMetrics } from './types.js';
 import { detectBackEdges, assignRanks, barycenterOrder } from './dag.js';
 import { diagramCompoundLayout } from './compound-layout.js';
+import { checkBoxesOverlap, validateNoNodeOverlap, type NodeBox } from './layout-validate.js';
 
-export { detectBackEdges };
-
-
-
-export interface NodeBox {
-  id: string;
-  cx: number;
-  cy: number;
-  w: number;
-  h: number;
-}
-
-/**
- * Validate that no two 2D boxes overlap.
- */
-export function checkBoxesOverlap(boxes: NodeBox[], layoutName = 'layout'): void {
-  if (boxes.length < 2) return;
-  for (let i = 0; i < boxes.length; i++) {
-    const a = boxes[i];
-    const aLeft = a.cx - a.w / 2;
-    const aRight = a.cx + a.w / 2;
-    const aTop = a.cy - a.h / 2;
-    const aBottom = a.cy + a.h / 2;
-
-    for (let j = i + 1; j < boxes.length; j++) {
-      const b = boxes[j];
-      const boxA = { minX: aLeft, minY: aTop, maxX: aRight, maxY: aBottom };
-      const boxB = { minX: b.cx - b.w / 2, minY: b.cy - b.h / 2, maxX: b.cx + b.w / 2, maxY: b.cy + b.h / 2 };
-      if (boxOverlaps(boxA, boxB, C.OVERLAP_TOLERANCE)) {
-        throw new CompileError(`Diagram compilation error: nodes "${a.id}" and "${b.id}" overlap in ${layoutName}.`);
-      }
-    }
-  }
-}
-
-/**
- * Validate that no two nodes overlap in 2D space.
- * Throws a CompileError if any node overlaps with another.
- */
-export function validateNoNodeOverlap(model: DiagramModel, isLR: boolean): void {
-  const boxes: NodeBox[] = [];
-  for (const node of model.nodes.values()) {
-    const cx = isLR ? model.lrCx?.get(node.id) : model.cx.get(node.id);
-    const cy = isLR ? model.lrCy?.get(node.id) : model.cy.get(node.id);
-    const w = isLR ? (node.lrW ?? node.w) : node.w;
-    if (cx !== undefined && cy !== undefined) {
-      boxes.push({ id: node.id, cx, cy, w, h: node.h });
-    }
-  }
-  checkBoxesOverlap(boxes, isLR ? 'LR layout' : 'layout');
-}
+export { detectBackEdges, checkBoxesOverlap, validateNoNodeOverlap, type NodeBox };
 
 /** Re-export from types.ts to preserve backwards compatibility. */
 export type TextLine = DiagramTextLine;

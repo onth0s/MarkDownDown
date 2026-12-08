@@ -1,8 +1,9 @@
 import { DIAGRAM as C } from '../../constants.js';
 import { measureText } from '../text-metrics.js';
-import type { DiagramModel, DiagramNode, DiagramSubgraph } from './types.js';
+import type { DiagramModel, DiagramNode } from './types.js';
 import { assignRanks, assignDagRanks, orderByBarycenter } from './dag.js';
 import { computeLrGap } from './layout.js';
+import { buildContainmentIndex, getAncestorInContainer } from './compound-hierarchy.js';
 
 interface LayoutItem {
   id: string;
@@ -15,52 +16,6 @@ interface LocalPos {
   x: number;
   y: number;
   top: number;
-}
-
-interface ContainmentIndex {
-  subgraphsByParent: Map<string | undefined, DiagramSubgraph[]>;
-  nodesByParent: Map<string | undefined, DiagramNode[]>;
-}
-
-function buildContainmentIndex(model: DiagramModel): ContainmentIndex {
-  const subgraphsByParent = new Map<string | undefined, DiagramSubgraph[]>();
-  for (const sg of model.subgraphs.values()) {
-    const list = subgraphsByParent.get(sg.parentId);
-    if (list) list.push(sg);
-    else subgraphsByParent.set(sg.parentId, [sg]);
-  }
-
-  const nodesByParent = new Map<string | undefined, DiagramNode[]>();
-  for (const n of model.nodes.values()) {
-    const parentId = model.nodeToSubgraph.get(n.id);
-    const list = nodesByParent.get(parentId);
-    if (list) list.push(n);
-    else nodesByParent.set(parentId, [n]);
-  }
-
-  return { subgraphsByParent, nodesByParent };
-}
-
-function getAncestorInContainer(model: DiagramModel, itemId: string, containerId?: string): string | null {
-  if (model.subgraphs.has(itemId)) {
-    let curr = model.subgraphs.get(itemId);
-    if (curr?.parentId === containerId) return itemId;
-    while (curr) {
-      if (curr.parentId === containerId) return curr.id;
-      curr = curr.parentId ? model.subgraphs.get(curr.parentId) : undefined;
-    }
-    return null;
-  }
-  let currSgId = model.nodeToSubgraph.get(itemId);
-  if (currSgId === containerId) return itemId;
-  if (!currSgId) return containerId === undefined ? itemId : null;
-  while (currSgId) {
-    const sg = model.subgraphs.get(currSgId);
-    if (!sg) break;
-    if (sg.parentId === containerId) return sg.id;
-    currSgId = sg.parentId;
-  }
-  return null;
 }
 
 function equalizeCompoundTbWidths(
