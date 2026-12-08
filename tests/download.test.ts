@@ -1,5 +1,5 @@
 import { compile } from '../src/compile.js';
-import { checkRoundTrip, extractEmbeddedSkeleton } from '../src/pipeline/check.js';
+import { checkRoundTrip, extractEmbeddedSkeleton } from '../src/pipeline/check/index.js';
 import { buildSkeleton, assembleFromSkeleton, spanAt, PROSE } from '../src/renderer/skeleton/index.js';
 import { createMarkdownParser } from '../src/parser/markdown.js';
 import { extractProse } from '../src/renderer/html-extract.js';

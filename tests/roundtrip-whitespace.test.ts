@@ -14,7 +14,7 @@
  * whitespace handling.
  */
 import { compile } from '../src/compile.js';
-import { checkRoundTrip } from '../src/pipeline/check.js';
+import { checkRoundTrip } from '../src/pipeline/check/index.js';
 import { createMarkdownParser } from '../src/parser/markdown.js';
 import type { Options } from '../src/types.js';
 import { createHash } from 'node:crypto';

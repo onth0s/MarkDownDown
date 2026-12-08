@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { CompileResult } from '../types.js';
-import type { CheckResult } from '../pipeline/check.js';
+import type { CheckResult } from '../pipeline/check/index.js';
 import { CompileError, toErrorMessage } from '../util/error.js';
 
 type WriteStream = { write(chunk: string): boolean };

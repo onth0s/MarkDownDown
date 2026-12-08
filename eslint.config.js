@@ -8,7 +8,14 @@ export default tseslint.config(
     ignores: ['dist/', 'node_modules/', 'scratch/', 'coverage/', 'templates/*.css', 'templates/*.html'],
   },
   {
-    files: ['src/**/*.ts', 'tests/**/*.ts', 'tools/**/*.ts'],
+    files: ['src/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-explicit-any': 'error',
+    },
+  },
+  {
+    files: ['tests/**/*.ts', 'tools/**/*.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       '@typescript-eslint/no-explicit-any': 'warn',

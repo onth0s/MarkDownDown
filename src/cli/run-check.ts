@@ -4,7 +4,7 @@ import type { CliOptions } from '../types.js';
 import { build } from '../compile.js';
 import { buildCompileOptions } from './options.js';
 import { createMarkdownParser } from '../parser/markdown.js';
-import { checkRoundTrip, resolveCheckTargets, extractEmbeddedSkeleton } from '../pipeline/check.js';
+import { checkRoundTrip, resolveCheckTargets, extractEmbeddedSkeleton } from '../pipeline/check/index.js';
 import { stitchDocument } from '../pipeline/stitch.js';
 import { printCheckReport, reportCliError } from './report.js';
 

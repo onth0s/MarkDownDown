@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { build } from '../src/compile.js';
 import { createMarkdownParser } from '../src/parser/markdown.js';
-import { checkRoundTrip } from '../src/pipeline/check.js';
+import { checkRoundTrip } from '../src/pipeline/check/index.js';
 import type { Options } from '../src/types.js';
 
 describe('skeleton & roundtrip regression suite (GMRTI audit fixes)', () => {
