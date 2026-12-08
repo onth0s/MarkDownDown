@@ -177,48 +177,8 @@ export function measureInline(text: string, size: number, opts: MeasureOptions =
 export function wrapToWidth(text: string, size: number, maxW: number, opts: MeasureOptions = {}): string[] {
   const source = String(text ?? '').trim();
   if (!source) return [];
-  const limit = Math.max(1, maxW);
-
-  const words = source.split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-
-  const lines: string[] = [];
-  let current = '';
-
-  const flush = (): void => {
-    if (current) lines.push(current);
-    current = '';
-  };
-
-  for (const word of words) {
-    if (measureInline(word, size, opts) <= limit) {
-      const candidate = current ? `${current} ${word}` : word;
-      if (!current || measureInline(candidate, size, opts) <= limit) {
-        current = candidate;
-        continue;
-      }
-      flush();
-      current = word;
-      continue;
-    }
-
-    // Over-long token: hard-break it so no line can exceed the limit.
-    flush();
-    let chunk = '';
-    for (const ch of word) {
-      const candidate = chunk + ch;
-      if (chunk && measureInline(candidate, size, opts) > limit) {
-        lines.push(chunk);
-        chunk = ch;
-      } else {
-        chunk = candidate;
-      }
-    }
-    current = chunk;
-  }
-  flush();
-
-  return lines.length ? lines : [source];
+  const wrapped = wrapSpansToWidth([{ text: source }], size, maxW, opts);
+  return wrapped.map((line) => line.map((s) => s.text).join(''));
 }
 
 /** Widest line of an already-wrapped block, in SVG user units. */

@@ -1,6 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import http from 'http';
+import net from 'net';
 import { spawn } from 'child_process';
 import os from 'os';
 import { build } from '../src/compile.js';
@@ -17,6 +18,41 @@ interface CdpTab {
 
 interface CdpMessageEvent {
   data: string;
+}
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      if (!addr || typeof addr === 'string') {
+        srv.close();
+        reject(new Error('Failed to allocate ephemeral port'));
+        return;
+      }
+      const { port } = addr;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function waitForCdpTabs(port: number, timeoutMs = 8000): Promise<CdpTab[]> {
+  const deadline = Date.now() + timeoutMs;
+  let lastErr: unknown;
+  while (Date.now() < deadline) {
+    try {
+      const tabs = await fetchJson<CdpTab[]>(`http://127.0.0.1:${port}/json`);
+      if (Array.isArray(tabs) && tabs.some((t) => t.url && t.url.includes('showcase.html'))) {
+        return tabs;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(`Timed out waiting for Chrome CDP on port ${port}`);
 }
 
 function fetchJson<T = unknown>(url: string): Promise<T> {
@@ -74,7 +110,7 @@ class CdpClient {
 
 describe('overflow and mirror UI integrity', () => {
   const cssMirrorPath = path.resolve('templates/style/08-mirror.css');
-  const cssResponsivePath = path.resolve('templates/style/07-responsive.css');
+  const cssResponsivePath = path.resolve('templates/style/10-responsive.css');
 
   test('08-mirror.css neutralizes .code-wrap styling for mirror blocks', () => {
     const css = fs.readFileSync(cssMirrorPath, 'utf8');
@@ -93,7 +129,7 @@ describe('overflow and mirror UI integrity', () => {
     expect(locatorMatch![0]).toContain('var(--accent-rgb)');
   });
 
-  test('07-responsive.css specifies fluid containment and narrow mobile breakpoints', () => {
+  test('10-responsive.css specifies fluid containment and narrow mobile breakpoints', () => {
     const css = fs.readFileSync(cssResponsivePath, 'utf8');
     expect(css).toContain('max-width: 100%');
     expect(css).toContain('@media (max-width:480px)');
@@ -152,18 +188,20 @@ A: A markdown compiler.
       expect(fs.existsSync(showcasePath)).toBe(true);
 
       const fileUrl = 'file:///' + showcasePath.replace(/\\/g, '/');
-      const port = 9444;
+      const port = await getFreePort();
+      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdpp-chrome-'));
       const proc = spawn(CHROME_PATH, [
         '--headless=new',
         '--disable-gpu',
+        '--no-first-run',
+        '--no-default-browser-check',
+        `--user-data-dir=${userDataDir}`,
         `--remote-debugging-port=${port}`,
         fileUrl,
       ], { stdio: 'ignore' });
 
-      await new Promise((r) => setTimeout(r, 1500));
-
       try {
-        const tabs = await fetchJson<CdpTab[]>(`http://127.0.0.1:${port}/json`);
+        const tabs = await waitForCdpTabs(port);
         const tab = tabs.find((t: CdpTab) => t.url && t.url.includes('showcase.html'));
         expect(tab).toBeDefined();
 
@@ -234,6 +272,12 @@ A: A markdown compiler.
         cdp.close();
       } finally {
         proc.kill();
+        await new Promise((r) => setTimeout(r, 200));
+        try {
+          fs.rmSync(userDataDir, { recursive: true, force: true });
+        } catch {
+          // Ignore transient lock cleanup on Windows
+        }
       }
     },
     30000

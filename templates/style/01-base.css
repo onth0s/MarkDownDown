@@ -19,6 +19,15 @@
   --pulse-bg: var(--accent);
   --pulse-fg: var(--accent-fg);
   --max: 1080px;
+  --z-code-ctrl: 10;
+  --z-sidebar: 45;
+  --z-topbar: 70;
+  --z-popover: 80;
+  --z-modal: 90;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-info: #3b82f6;
+  --color-danger: #ef4444;
   color-scheme: dark;
 }
 html[data-theme="light"] {

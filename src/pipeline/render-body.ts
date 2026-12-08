@@ -9,7 +9,7 @@ import type { PendingWikilink, CompileContext, MarkdownRenderEnv } from '../type
 import { extractHeadings } from '../resolver/heading.js';
 import { extractInlineText } from '../util/inline-text.js';
 import type Token from 'markdown-it/lib/token.mjs';
-import { collectMirrorAnchors, type MirrorStats } from './inject-mirror.js';
+import { preParseMirrorBlocks, type MirrorStats } from '../renderer/blocks/mirror-block.js';
 
 export interface RenderBodyResult {
   html: string;
@@ -73,7 +73,11 @@ export function renderBody(params: RenderBodyParams): RenderBodyResult {
     }
   };
 
-  const mirrorAnchorMap = collectMirrorAnchors(parsedTokens, docHeadings);
+  const { anchorMap: mirrorAnchorMap, preParsed: mirrorPreParsed } = preParseMirrorBlocks(
+    parsedTokens,
+    docHeadings,
+    warnings,
+  );
   const mirrorStats: MirrorStats = { blocks: 0, items: 0, probes: 0 };
   const mirrorSeenIds = new Map<string, number>();
 
@@ -89,6 +93,7 @@ export function renderBody(params: RenderBodyParams): RenderBodyResult {
     directWrapRender: true,
     tableLinkResolver,
     mirrorAnchorMap,
+    mirrorPreParsed,
     mirrorStats,
     mirrorSeenIds,
     nearestHeadingByToken,

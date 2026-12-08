@@ -12,19 +12,12 @@
  * A mutation that survives means the corresponding assertion is vacuous.
  * A mutation that does not compile tells us nothing and is reported as SKIP.
  */
-import { runMutationSuite } from './lib/mutation-runner.js';
+import { runMutationSuite, type CodeMutation } from './lib/mutation-runner.js';
 
 const ROOT = process.cwd();
 const SUITE = 'tests/logo-processor';
 
-interface Mutation {
-  name: string;
-  file: string;
-  find: RegExp;
-  mutate: (m: string) => string;
-}
-
-const MUTATIONS: Mutation[] = [
+const MUTATIONS: Array<Omit<CodeMutation, 'suites'>> = [
   {
     name: 'asset: text back to font-size 24 (overflows the rect)',
     file: 'showcase/assets/mdpp-logo.svg',

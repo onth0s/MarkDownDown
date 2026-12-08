@@ -30,15 +30,17 @@ export interface LuminosityParams {
 }
 
 export function computeLuminosityParams(bgLum?: BgLum): LuminosityParams {
-  const darkVal = bgLum?.dark ?? 0.08;
-  const darkBg = lerpColor('#000000', '#0b0f16', darkVal === 0 ? 0 : Math.min(1, darkVal / 0.08));
-  const darkSurface = lerpColor('#030303', '#111827', darkVal === 0 ? 0 : Math.min(1, darkVal / 0.08));
-  const darkSurface2 = lerpColor('#080808', '#172033', darkVal === 0 ? 0 : Math.min(1, darkVal / 0.08));
-  const darkSurface3 = lerpColor('#0e0e0e', '#1d293d', darkVal === 0 ? 0 : Math.min(1, darkVal / 0.08));
-  const darkCode = lerpColor('#020202', '#0a0e15', darkVal === 0 ? 0 : Math.min(1, darkVal / 0.08));
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const darkVal = clamp01(bgLum?.dark ?? 0.08);
+  const darkT = Math.max(0, Math.min(1, darkVal / 0.08));
+  const darkBg = lerpColor('#000000', '#0b0f16', darkT);
+  const darkSurface = lerpColor('#030303', '#111827', darkT);
+  const darkSurface2 = lerpColor('#080808', '#172033', darkT);
+  const darkSurface3 = lerpColor('#0e0e0e', '#1d293d', darkT);
+  const darkCode = lerpColor('#020202', '#0a0e15', darkT);
   const darkTintPct = bgLum ? Math.round(darkVal * 100) : 8;
 
-  const lightVal = bgLum?.light ?? 0.96;
+  const lightVal = clamp01(bgLum?.light ?? 0.96);
   const lightBg = lerpColor('#dce4ec', '#f4f7fb', lightVal);
   const lightSurface = lerpColor('#e9eff6', '#ffffff', lightVal);
   const lightSurface2 = lerpColor('#e2e8f0', '#f0f4f9', lightVal);
@@ -73,7 +75,7 @@ export function computeLuminosityParams(bgLum?: BgLum): LuminosityParams {
   };
 }
 
-export function buildCss(accent: string, accentRgb: string, bgLum?: BgLum): string {
+export function buildCss(accent: string, accentRgb: string, bgLum?: BgLum, hasMath = true): string {
   if (!isValidHex(accent)) {
     throw new CompileError(`Invalid accent color "${accent}".`);
   }
@@ -84,10 +86,12 @@ export function buildCss(accent: string, accentRgb: string, bgLum?: BgLum): stri
   const accentFg = getContrastFg(accent);
 
   let katexCss = '';
-  try {
-    katexCss = '\n' + loadTemplate('katex.css');
-  } catch {
-    // optional fallback if template missing
+  if (hasMath) {
+    try {
+      katexCss = '\n' + loadTemplate('katex.css');
+    } catch {
+      // optional fallback if template missing
+    }
   }
 
   return substituteTokens(loadTemplate('style.css'), {

@@ -6,16 +6,18 @@ import type { PlacedNode, Orientation } from './types.js';
 /** Node placements for one orientation. */
 export function placeNodes(model: DiagramModel, orientation: Orientation): PlacedNode[] {
   const out: PlacedNode[] = [];
-  const xs = orientation === 'TB' ? model.cx : (model.lrCx ?? model.cx);
-  const ys = orientation === 'TB' ? model.cy : (model.lrCy ?? model.cy);
+  const isLR = orientation === 'LR';
+  const xs = isLR ? (model.lrCx ?? model.cx) : model.cx;
+  const ys = isLR ? (model.lrCy ?? model.cy) : model.cy;
   for (const node of model.nodes.values()) {
-    const cx = xs.get(node.id)!;
-    const cy = ys.get(node.id)!;
+    const cx = xs.get(node.id) ?? 0;
+    const cy = ys.get(node.id) ?? 0;
+    const w = isLR ? (node.lrW ?? node.w) : node.w;
     out.push({
       node,
       cx,
       cy,
-      box: { minX: cx - node.w / 2, minY: cy - node.h / 2, maxX: cx + node.w / 2, maxY: cy + node.h / 2 },
+      box: { minX: cx - w / 2, minY: cy - node.h / 2, maxX: cx + w / 2, maxY: cy + node.h / 2 },
     });
   }
   return out;
@@ -72,13 +74,9 @@ export function isObstacleForEdge(p: PlacedNode, fromId: string, toId: string, m
   return true;
 }
 
-export function nodeInkBox(p: PlacedNode): Box {
-  return p.box;
-}
-
 /** Horizontal extent of the node graph itself, used to pick a free gutter. */
 export function graphBounds(nodes: PlacedNode[]): Box {
   let b: Box | undefined;
-  for (const p of nodes) b = unionBox(b, nodeInkBox(p));
+  for (const p of nodes) b = unionBox(b, p.box);
   return b ?? { minX: 0, minY: 0, maxX: 0, maxY: 0 };
 }

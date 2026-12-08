@@ -3,7 +3,7 @@ import {
   backStack, forwardStack, navClearBtn, navBackBtn, navForwardBtn,
   getSectionLabel, updateNavHistoryUI, highlightJumpTarget,
   navigateHistoryBack, navigateHistoryForward, isInitialScrollDone, setInitialScrollDone,
-  hooks, safeDecode, closeAllPopovers, setTrustedSvg,
+  hooks, safeDecode, closeAllPopovers, scrollBehavior, setNavOpen,
 } from './01-core.js';
 import { setSearchMode } from './03b-sidebar.js';
 import { setActive, setTocScrollActive, doScrollUpdate } from './04-scroll-spy.js';
@@ -15,6 +15,19 @@ const tableContainers = [...article.querySelectorAll('.code-wrap.table')];
 let caseSensitive = false;
 let matches = [];
 let currentMatch = -1;
+const origTextNodes = new WeakMap();
+const labelCache = new WeakMap();
+
+function getContainerLabels(container) {
+  if (container.__diagramModel?.labels) return container.__diagramModel.labels;
+  if (labelCache.has(container)) return labelCache.get(container);
+  let labels = null;
+  if (container.dataset.labels) {
+    try { labels = JSON.parse(container.dataset.labels); } catch (_) {}
+  }
+  labelCache.set(container, labels);
+  return labels;
+}
 
 function sourceOffsetOf(el, root) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -33,10 +46,7 @@ function syncDiagramHighlights() {
   for (const container of [...diagramContainers, ...tableContainers]) {
     const svgs = [...container.querySelectorAll('.diagram-render svg, .table-render svg')];
     if (!svgs.length) continue;
-    let labels = container.__diagramModel?.labels;
-    if (!labels && container.dataset.labels) {
-      try { labels = JSON.parse(container.dataset.labels); } catch (_) {}
-    }
+    const labels = getContainerLabels(container);
     const codeEl = container.querySelector('code');
     const marks = [...container.querySelectorAll('mark[data-search-match="true"]')];
 
@@ -49,11 +59,12 @@ function syncDiagramHighlights() {
         // would let any match resolve to a single arbitrary element.
         if (ord >= 0) byOrd.set(ord, g);
         g.classList.remove('is-hit', 'is-current');
-        // Restore original HTML in text nodes if modified
+        // Restore original child nodes in text elements if modified
         g.querySelectorAll('text').forEach(t => {
-          if (t.dataset.origHtml !== undefined) {
-            setTrustedSvg(t, t.dataset.origHtml);
-            delete t.dataset.origHtml;
+          const saved = origTextNodes.get(t);
+          if (saved) {
+            t.replaceChildren(...saved.map(n => n.cloneNode(true)));
+            origTextNodes.delete(t);
           }
         });
       });
@@ -88,8 +99,9 @@ function syncDiagramHighlights() {
           if (markText.length >= 1) {
             const needle = caseSensitive ? markText : markText.toLowerCase();
             matchedG.querySelectorAll('text').forEach(t => {
-              const origHtml = t.dataset.origHtml ?? t.innerHTML;
-              t.dataset.origHtml = origHtml;
+              if (!origTextNodes.has(t)) {
+                origTextNodes.set(t, [...t.childNodes].map(n => n.cloneNode(true)));
+              }
               // Search in plain text content for hit offsets
               const plain = t.textContent || '';
               const haystack = caseSensitive ? plain : plain.toLowerCase();
@@ -166,12 +178,14 @@ function escapeRegex(s) {
 
 function restoreSearchDOM() {
   searchableNodes.forEach(node => {
-    node.querySelectorAll('mark[data-search-match]').forEach(mark => {
-      const parent = mark.parentNode;
-      if (!parent) return;
-      parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
-      parent.normalize();
-    });
+    const marks = node.querySelectorAll('mark[data-search-match]');
+    if (marks.length) {
+      marks.forEach(mark => {
+        const parent = mark.parentNode;
+        if (parent) parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+      });
+      node.normalize();
+    }
     node.hidden = false;
   });
 }
@@ -285,10 +299,7 @@ export function rebuildSearch(query) {
       // Deduplicate multiple token matches within the same diagram node line so each node is 1 match in sequence
       const codeEl = container.querySelector('code');
       const off = codeEl ? sourceOffsetOf(mark, codeEl) : -1;
-      let labels = container.__diagramModel?.labels;
-      if (!labels && container.dataset.labels) {
-        try { labels = JSON.parse(container.dataset.labels); } catch (_) {}
-      }
+      const labels = getContainerLabels(container);
       let ord = -1;
       if (labels && off >= 0) {
         const label = labels.find(l => off >= l.offset && off < l.offset + l.text.length);
@@ -363,7 +374,7 @@ function updateSearchState() {
     const active = !!activeHeading && link.dataset.targetId === activeHeading.id;
     link.classList.toggle('active', active);
     if (active) {
-      link.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      link.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest', inline: 'nearest' });
     }
   });
   syncDiagramHighlights();
@@ -383,16 +394,16 @@ function goToMatch(index) {
   if (container) {
     const activeSvgNode = container.querySelector('.diagram-render .is-current, .table-render .is-current');
     if (activeSvgNode) {
-      activeSvgNode.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      activeSvgNode.scrollIntoView({ behavior: scrollBehavior(), block: 'center', inline: 'center' });
     } else {
-      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      container.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     }
   } else {
     const mirrorBlock = item.mark.closest('.mirror-block');
     if (mirrorBlock && (body.dataset.mode !== 'mirror' && root.dataset.mode !== 'mirror')) {
       mirrorBlock.classList.add('is-peek-open');
     }
-    item.mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    item.mark.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   }
 }
 
@@ -401,12 +412,17 @@ function updateClearButton() {
   clearSearchBtn.classList.toggle('visible', search.value.length > 0);
 }
 
+let searchDebounceTimer = 0;
 search.addEventListener('input', () => {
-  rebuildSearch(search.value.trim());
   updateClearButton();
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(() => {
+    rebuildSearch(search.value.trim());
+  }, 120);
 });
 
 clearSearchBtn.addEventListener('click', () => {
+  clearTimeout(searchDebounceTimer);
   search.value = '';
   rebuildSearch('');
   updateClearButton();
@@ -549,7 +565,7 @@ document.addEventListener('keydown', event => {
       return;
     }
     if (window.innerWidth <= 900 && body.classList.contains('nav-open')) {
-      body.classList.remove('nav-open');
+      setNavOpen(false);
     }
     if (window.innerWidth <= 640 && body.classList.contains('search-mode')) {
       setSearchMode(false);

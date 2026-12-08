@@ -83,7 +83,7 @@ TACTICAL -->|VS| STRUCTURAL
     // LR SVG is a horizontal flow: width is substantially wider than height and wider than TB
     expect(lrW).toBeGreaterThan(lrH);
     expect(lrW).toBeGreaterThan(tbW);
-    expect(lrW).toBe(854);
+    expect(lrW).toBe(830);
   });
 
   test('surrounding quotes are delimiters, not label content', () => {

@@ -22,8 +22,11 @@
   overflow-y: hidden;
   padding: 2px 0;
 }
+.katex-display::-webkit-scrollbar,
 .katex--overflow::-webkit-scrollbar { width:2px; height:2px; }
+.katex-display::-webkit-scrollbar-track,
 .katex--overflow::-webkit-scrollbar-track { background:transparent; }
+.katex-display::-webkit-scrollbar-thumb,
 .katex--overflow::-webkit-scrollbar-thumb {
   background:var(--accent);
   border:none; border-radius:0;

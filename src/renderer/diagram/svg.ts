@@ -1,13 +1,14 @@
 import { DIAGRAM as C } from '../../constants.js';
 import { escHtml } from '../../util/escape.js';
 import {
-  buildArrowMarker,
-  buildBackArrowMarker,
+  BASELINE_RATIO,
   coordPair,
   round1,
+  scaleFloorStyle,
   xyAttrs,
   SVG_NS as NS,
 } from '../svg-helpers.js';
+import { buildArrowMarker, buildBackArrowMarker } from './geometry/route-primitives.js';
 import { renderFormattedTspans, renderSpansTspans } from '../inline-markdown.js';
 import { resolveGeometry, type DiagramGeometry, type Orientation, type PlacedNode } from './geometry/index.js';
 import type { DiagramModel } from './types.js';
@@ -67,17 +68,19 @@ function subTextY(p: PlacedNode, index: number): number {
 }
 
 function nodeShapeSvg(p: PlacedNode): string {
-  const { node, cx, cy } = p;
-  const x = cx - node.w / 2;
-  const y = cy - node.h / 2;
+  const { node, cx, cy, box } = p;
+  const w = box.maxX - box.minX;
+  const h = box.maxY - box.minY;
+  const x = cx - w / 2;
+  const y = cy - h / 2;
   if (node.shape === 'diamond') {
-    const pts = `${round1(cx)},${round1(y)} ${round1(cx + node.w / 2)},${round1(cy)} ${round1(cx)},${round1(y + node.h)} ${round1(x)},${round1(cy)}`;
+    const pts = `${round1(cx)},${round1(y)} ${round1(cx + w / 2)},${round1(cy)} ${round1(cx)},${round1(y + h)} ${round1(x)},${round1(cy)}`;
     return `<polygon class="node-rect node-diamond" points="${pts}"/>`;
   }
   if (node.shape === 'rounded') {
-    return `<rect class="node-rect node-rounded" x="${round1(x)}" y="${round1(y)}" width="${round1(node.w)}" height="${round1(node.h)}" rx="18"/>`;
+    return `<rect class="node-rect node-rounded" x="${round1(x)}" y="${round1(y)}" width="${round1(w)}" height="${round1(h)}" rx="18"/>`;
   }
-  return `<rect class="node-rect" x="${round1(x)}" y="${round1(y)}" width="${round1(node.w)}" height="${round1(node.h)}" rx="3"/>`;
+  return `<rect class="node-rect" x="${round1(x)}" y="${round1(y)}" width="${round1(w)}" height="${round1(h)}" rx="3"/>`;
 }
 
 function nodeTextSvg(p: PlacedNode): string {
@@ -104,23 +107,11 @@ function nodeTextSvg(p: PlacedNode): string {
   return title + sub;
 }
 
-/**
- * Set the legibility floor used by `templates/style.css`.
- *
- * `max-width:100%` lets a wide diagram shrink to any size the viewport demands,
- * which on a phone turns an 11px edge label into unreadable mush. Publishing the
- * floor as a custom property means the drawing scales down to 60% of its natural
- * width and then scrolls, instead of shrinking without limit.
- */
-function scaleFloorStyle(naturalW: number): string {
-  return `--svg-min-w:${Math.round(naturalW * C.MIN_SCALE)}px`;
-}
-
 function serialize(
   geometry: DiagramGeometry,
   title: string,
   markers: { main: string; back: string },
-  model?: DiagramModel
+  model?: DiagramModel,
 ): string {
   const subgraphs = geometry.subgraphs || [];
   const depthOf = (sgId: string): number => {
@@ -133,7 +124,7 @@ function serialize(
     return d;
   };
   const sortedSubgraphs = [...subgraphs].sort(
-    (a, b) => depthOf(a.subgraph.id) - depthOf(b.subgraph.id)
+    (a, b) => depthOf(a.subgraph.id) - depthOf(b.subgraph.id),
   );
 
   const subgraphG = sortedSubgraphs.map(({ subgraph: sg, box }) => {
@@ -143,12 +134,13 @@ function serialize(
     const y = box.minY;
     const w = box.maxX - box.minX;
     const h = box.maxY - box.minY;
-    const headerH = sg.headerH || 28;
+    const headerH = sg.headerH || C.SUBGRAPH_HEADER_H;
+    const titleDy = round1(C.SUBGRAPH_TITLE_SIZE * BASELINE_RATIO);
     return (
       `<g class="subgraph" data-id="${escHtml(sg.id)}" data-label="${escHtml(sg.label)}"${ordAttr}>` +
       `<rect class="subgraph-body" x="${round1(x)}" y="${round1(y)}" width="${round1(w)}" height="${round1(h)}" rx="4"/>` +
       `<rect class="subgraph-hdr" x="${round1(x)}" y="${round1(y)}" width="${round1(w)}" height="${round1(headerH)}" rx="4"/>` +
-      `<text class="subgraph-title" x="${round1(x + 12)}" y="${round1(y + headerH / 2)}" font-size="12" font-weight="600" dy="4.2">${escHtml(sg.label)}</text>` +
+      `<text class="subgraph-title" x="${round1(x + C.SUBGRAPH_TITLE_PAD)}" y="${round1(y + headerH / 2)}" font-size="${C.SUBGRAPH_TITLE_SIZE}" font-weight="600" dy="${titleDy}">${escHtml(sg.label)}</text>` +
       `</g>`
     );
   });
@@ -174,7 +166,7 @@ function serialize(
         codeClass: 'diag-code-span',
         strikeClass: 'diag-strike-span',
       });
-      const baseline = C.EDGE_LABEL_SIZE * 0.35;
+      const baseline = C.EDGE_LABEL_SIZE * BASELINE_RATIO;
       labelSvg =
         `<g class="edge-label" transform="translate(${coordPair(label.x, label.y)})">` +
         `<rect class="edge-label-bg" x="${round1(-label.w / 2)}" y="${round1(-label.h / 2)}" width="${round1(label.w)}" height="${round1(label.h)}" rx="6"/>` +
@@ -200,7 +192,7 @@ function serialize(
 
   return (
     `<svg class="diagram-svg" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" width="${vbW}" height="${vbH}" ` +
-    `preserveAspectRatio="xMidYMid meet" style="${scaleFloorStyle(rawW)}" ` +
+    `preserveAspectRatio="xMidYMid meet"${scaleFloorStyle(rawW, C.MIN_SCALE)} ` +
     `role="img" aria-label="${escHtml(title)}" xmlns="${NS}">` +
     buildArrowMarker(markers.main) +
     buildBackArrowMarker(markers.back) +

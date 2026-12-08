@@ -1,4 +1,4 @@
-import { DIAGRAM as C } from '../../constants.js';
+import { DIAGRAM as C, CAP_RATIO, DESC_RATIO } from '../../constants.js';
 import { CompileError } from '../../util/error.js';
 import { boxOverlaps } from '../svg-helpers.js';
 import { parseInlineMarkdown, type FormattedSpan } from '../inline-markdown.js';
@@ -51,8 +51,9 @@ export function validateNoNodeOverlap(model: DiagramModel, isLR: boolean): void 
   for (const node of model.nodes.values()) {
     const cx = isLR ? model.lrCx?.get(node.id) : model.cx.get(node.id);
     const cy = isLR ? model.lrCy?.get(node.id) : model.cy.get(node.id);
+    const w = isLR ? (node.lrW ?? node.w) : node.w;
     if (cx !== undefined && cy !== undefined) {
-      boxes.push({ id: node.id, cx, cy, w: node.w, h: node.h });
+      boxes.push({ id: node.id, cx, cy, w, h: node.h });
     }
   }
   checkBoxesOverlap(boxes, isLR ? 'LR layout' : 'layout');
@@ -61,11 +62,6 @@ export function validateNoNodeOverlap(model: DiagramModel, isLR: boolean): void 
 /** Re-export from types.ts to preserve backwards compatibility. */
 export type TextLine = DiagramTextLine;
 export type NodeMetrics = DiagramNodeMetrics;
-
-/** Cap height of a font size, as a fraction of the em. */
-const CAP_RATIO = 0.72;
-/** Descender depth of a font size, as a fraction of the em. */
-const DESC_RATIO = 0.21;
 
 /** Build the text lines for a node, un-centred: first baseline sits at dy 0. */
 function buildTextLines(titleLines: FormattedSpan[][], subLines: FormattedSpan[][]): TextLine[] {
@@ -201,6 +197,67 @@ export function inscribeDiamond(lines: TextLine[]): { w: number; h: number } {
   return { w, h };
 }
 
+/** Compute the LR inter-column gap, widened to accommodate the widest edge label. */
+export function computeLrGap(model: DiagramModel): number {
+  const widestLabel = model.edges.reduce((max, e) => {
+    if (!e.label) return max;
+    return Math.max(max, measureInline(e.label, C.EDGE_LABEL_SIZE, {}) + C.EDGE_LABEL_PAD * 2);
+  }, 0);
+  return Math.max(C.LR_H_GAP, widestLabel + C.EDGE_CLEAR * 2);
+}
+
+/** Resolve 'auto' direction to 'TB' if the LR layout would be too wide or complex. */
+export function resolveAutoDirection(model: DiagramModel, nodes: DiagramNode[]): void {
+  if (model.direction !== 'auto') return;
+  const totalLrW = nodes.reduce((sum, n) => sum + (n.lrW ?? n.w) + C.LR_H_GAP, C.PAD * 2) - C.LR_H_GAP;
+  if (
+    totalLrW > C.CONTAINER_WIDTH_THRESHOLD ||
+    model.ranks.length > C.AUTO_DIRECTION_RANK_THRESHOLD ||
+    model.nodes.size > C.AUTO_DIRECTION_NODE_THRESHOLD
+  ) {
+    model.direction = 'TB';
+    model.horizontal = false;
+  }
+}
+
+function mustGetNode(model: DiagramModel, id: string): DiagramNode {
+  const n = model.nodes.get(id);
+  if (!n) throw new CompileError(`Diagram layout error: missing node "${id}".`);
+  return n;
+}
+
+function equalizeRankWidths(model: DiagramModel, ranks: string[][], nodes: DiagramNode[]): void {
+  const isLinearPipeline = ranks.every(r => r.length === 1);
+  if (isLinearPipeline) {
+    const maxW = Math.max(...nodes.filter(n => n.shape !== 'diamond').map(n => n.w), C.MIN_W);
+    for (const node of nodes) {
+      if (node.shape !== 'diamond') node.w = maxW;
+    }
+    return;
+  }
+  const nonDiamondSingleNodes = ranks
+    .filter(r => r.length === 1)
+    .map(r => mustGetNode(model, r[0]))
+    .filter(n => n.shape !== 'diamond');
+  const singleRankMaxW = nonDiamondSingleNodes.length
+    ? Math.max(...nonDiamondSingleNodes.map(n => n.w))
+    : C.MIN_W;
+  for (const rid of ranks) {
+    if (rid.length === 1) {
+      const n = mustGetNode(model, rid[0]);
+      if (n.shape !== 'diamond') n.w = singleRankMaxW;
+    } else {
+      const nonDiamondRankNodes = rid
+        .map(id => mustGetNode(model, id))
+        .filter(n => n.shape !== 'diamond');
+      if (nonDiamondRankNodes.length > 0) {
+        const rankMaxW = Math.max(...nonDiamondRankNodes.map(n => n.w));
+        for (const n of nonDiamondRankNodes) n.w = rankMaxW;
+      }
+    }
+  }
+}
+
 export function diagramLayout(model: DiagramModel): void {
   detectBackEdges(model);
   const backCount = model.edges.filter(e => e.isBackEdge).length;
@@ -227,17 +284,24 @@ export function diagramLayout(model: DiagramModel): void {
     if (node.shape === 'diamond') {
       const { w, h } = inscribeDiamond(metrics.lines);
       node.w = w;
+      node.lrW = w;
       node.h = h;
     } else {
       const rawW = metrics.textWidth + C.PADX * 2;
-      node.w = Math.min(C.MAX_W, Math.max(C.MIN_W, Math.ceil(rawW)));
+      const baseW = Math.min(C.MAX_W, Math.max(C.MIN_W, Math.ceil(rawW)));
+      node.w = baseW;
+      node.lrW = baseW;
       node.h = Math.ceil(metrics.textHeight + C.PADY * 2);
     }
   }
 
   if (model.subgraphs && model.subgraphs.size > 0) {
     diagramCompoundLayout(model);
+    resolveAutoDirection(model, nodes);
     validateNoNodeOverlap(model, false);
+    if (model.direction === 'auto' || model.horizontal) {
+      validateNoNodeOverlap(model, true);
+    }
     return;
   }
 
@@ -245,75 +309,39 @@ export function diagramLayout(model: DiagramModel): void {
 
   const ranks: string[][] = [];
   for (const [id] of model.nodes) {
-    const r = rank.get(id)!;
+    const r = rank.get(id) ?? 0;
     (ranks[r] ||= []).push(id);
   }
 
   barycenterOrder(model, ranks);
+  equalizeRankWidths(model, ranks, nodes);
 
-  // Equalize widths per-rank or across linear single-column flows
-  const isLinearPipeline = ranks.every(r => r.length === 1);
-  if (isLinearPipeline) {
-    const maxW = Math.max(...nodes.filter(n => n.shape !== 'diamond').map(n => n.w), C.MIN_W);
-    for (const node of nodes) {
-      if (node.shape !== 'diamond') node.w = maxW;
-    }
-  } else {
-    // For branching diagrams: single-node ranks share singleRankMaxW,
-    // multi-node ranks equalize to their rankMaxW so short labels don't balloon to 400px.
-    const nonDiamondSingleNodes = ranks
-      .filter(r => r.length === 1)
-      .map(r => model.nodes.get(r[0])!)
-      .filter(n => n.shape !== 'diamond');
-    const singleRankMaxW = nonDiamondSingleNodes.length
-      ? Math.max(...nonDiamondSingleNodes.map(n => n.w))
-      : C.MIN_W;
-    for (const rid of ranks) {
-      if (rid.length === 1) {
-        const n = model.nodes.get(rid[0])!;
-        if (n.shape !== 'diamond') {
-          n.w = singleRankMaxW;
-        }
-      } else {
-        const nonDiamondRankNodes = rid
-          .map(id => model.nodes.get(id)!)
-          .filter(n => n.shape !== 'diamond');
-        if (nonDiamondRankNodes.length > 0) {
-          const rankMaxW = Math.max(...nonDiamondRankNodes.map(n => n.w));
-          for (const id of rid) {
-            const n = model.nodes.get(id)!;
-            if (n.shape !== 'diamond') n.w = rankMaxW;
-          }
-        }
-      }
-    }
-  }
-
+  const tbRanks = model.direction === 'BT' ? [...ranks].reverse() : ranks;
   const cx = new Map<string, number>(), cy = new Map<string, number>();
   let y = C.PAD;
   let maxX = 0;
-  for (const rid of ranks) {
+  for (const rid of tbRanks) {
     let total = 0;
-    for (const id of rid) total += model.nodes.get(id)!.w + C.H_GAP;
+    for (const id of rid) total += mustGetNode(model, id).w + C.H_GAP;
     total -= C.H_GAP;
     maxX = Math.max(maxX, total);
     let x = 0;
     let h = 0;
-    for (const id of rid) h = Math.max(h, model.nodes.get(id)!.h);
+    for (const id of rid) h = Math.max(h, mustGetNode(model, id).h);
     for (const id of rid) {
-      const n = model.nodes.get(id)!;
+      const n = mustGetNode(model, id);
       cx.set(id, x + n.w / 2);
       cy.set(id, y + h / 2);
       x += n.w + C.H_GAP;
     }
     y += h + C.V_GAP;
   }
-  for (const rid of ranks) {
+  for (const rid of tbRanks) {
     let total = 0;
-    for (const id of rid) total += model.nodes.get(id)!.w + C.H_GAP;
+    for (const id of rid) total += mustGetNode(model, id).w + C.H_GAP;
     total -= C.H_GAP;
     const shift = (maxX - total) / 2;
-    for (const id of rid) cx.set(id, cx.get(id)! + shift);
+    for (const id of rid) cx.set(id, (cx.get(id) ?? 0) + shift);
   }
 
   model.maxX = maxX;
@@ -324,45 +352,25 @@ export function diagramLayout(model: DiagramModel): void {
   model.ranks = ranks;
   model.horizontal = model.direction === 'LR' || model.direction === 'RL';
 
-  // Dynamic layout evaluation for 'auto' direction
-  if (model.direction === 'auto') {
-    const totalLrW = nodes.reduce((sum, n) => sum + n.w + C.LR_H_GAP, C.PAD * 2) - C.LR_H_GAP;
-    if (
-      totalLrW > C.CONTAINER_WIDTH_THRESHOLD ||
-      model.ranks.length > C.AUTO_DIRECTION_RANK_THRESHOLD ||
-      model.nodes.size > C.AUTO_DIRECTION_NODE_THRESHOLD
-    ) {
-      model.direction = 'TB';
-      model.horizontal = false;
-    }
-  }
+  resolveAutoDirection(model, nodes);
 
-  // Compute 2D coordinates for LR mode (rank determines X column, nodes in rank stacked vertically by Y)
+  const lrRanks = model.direction === 'RL' ? [...ranks].reverse() : ranks;
   const lrCx = new Map<string, number>(), lrCy = new Map<string, number>();
   let curX = C.PAD;
   let maxColHeight = 0;
   const colHeights: number[] = [];
   const colWidths: number[] = [];
 
-  // An edge label in an LR flow has to fit in the gap between the two columns
-  // it connects. With the default 80px gap, a label like `labelled prose`
-  // (90px wide) overlapped both of its own nodes, because the placer had
-  // nowhere to move it to. Widening the gap to fit the widest label gives it
-  // somewhere to go.
-  const widestLabel = model.edges.reduce((max, e) => {
-    if (!e.label) return max;
-    return Math.max(max, measureInline(e.label, C.EDGE_LABEL_SIZE, {}) + C.EDGE_LABEL_PAD * 2);
-  }, 0);
-  const lrGap = Math.max(C.LR_H_GAP, widestLabel + C.EDGE_CLEAR * 2);
+  const lrGap = computeLrGap(model);
   model.lrGap = lrGap;
 
-  for (let r = 0; r < ranks.length; r++) {
-    const rid = ranks[r];
+  for (let r = 0; r < lrRanks.length; r++) {
+    const rid = lrRanks[r];
     let colW = 0;
     let colH = 0;
     for (const id of rid) {
-      const n = model.nodes.get(id)!;
-      colW = Math.max(colW, n.w);
+      const n = mustGetNode(model, id);
+      colW = Math.max(colW, n.lrW ?? n.w);
       colH += n.h + C.V_GAP;
     }
     colH -= C.V_GAP;
@@ -371,15 +379,15 @@ export function diagramLayout(model: DiagramModel): void {
     maxColHeight = Math.max(maxColHeight, colH);
   }
 
-  for (let r = 0; r < ranks.length; r++) {
-    const rid = ranks[r];
+  for (let r = 0; r < lrRanks.length; r++) {
+    const rid = lrRanks[r];
     const colW = colWidths[r];
     const colH = colHeights[r];
     const yShift = (maxColHeight - colH) / 2;
     let curY = C.PAD + yShift;
 
     for (const id of rid) {
-      const n = model.nodes.get(id)!;
+      const n = mustGetNode(model, id);
       lrCx.set(id, curX + colW / 2);
       lrCy.set(id, curY + n.h / 2);
       curY += n.h + C.V_GAP;

@@ -54,10 +54,30 @@ export function buildJs(accentOrOpts: string | BuildJsOptions): string {
     throw new CompileError(`Invalid accent color "${accent}".`);
   }
 
+  const PCT_RE = /^\d+(?:\.\d+)?%$/;
+  const assertHex = (val: string, name: string) => {
+    if (!isValidHex(val)) throw new CompileError(`Invalid ${name} color "${val}".`);
+  };
+  const assertPct = (val: string, name: string) => {
+    if (!PCT_RE.test(val)) throw new CompileError(`Invalid ${name} percentage "${val}".`);
+  };
+  assertHex(darkBg, 'darkBg');
+  assertHex(darkSurface, 'darkSurface');
+  assertHex(lightBg, 'lightBg');
+  assertHex(lightSurface, 'lightSurface');
+  assertPct(darkBgMix, 'darkBgMix');
+  assertPct(darkBgTint, 'darkBgTint');
+  assertPct(darkSurfMix, 'darkSurfMix');
+  assertPct(darkSurfTint, 'darkSurfTint');
+  assertPct(lightBgMix, 'lightBgMix');
+  assertPct(lightBgTint, 'lightBgTint');
+  assertPct(lightSurfMix, 'lightSurfMix');
+  assertPct(lightSurfTint, 'lightSurfTint');
+
   return substituteTokens(loadTemplate('app.js'), {
-    __ACCENT__: accent,
-    "'__THEME__'": () => safeJsonForScript(theme),
-    "'__FAVICON__'": () => safeJsonForScript(faviconTemplate),
+    __ACCENT__: () => safeJsonForScript(accent),
+    __THEME__: () => safeJsonForScript(theme),
+    __FAVICON__: () => safeJsonForScript(faviconTemplate),
     __ROUTES__: () => safeJsonForScript(routes),
     __SKELETON_PROSE_SLOT__: String(SKELETON.PROSE),
     __SKELETON_SKIP_RUN__: String(SKELETON.SKIP_RUN),

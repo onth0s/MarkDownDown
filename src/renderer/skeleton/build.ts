@@ -1,6 +1,6 @@
 import type MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
-import { detectEol, extractFrontmatter, type Skeleton } from './codec.js';
+import { detectEol, extractFrontmatter, type Segment, type Skeleton } from './codec.js';
 import { trailingWhitespace } from './locate.js';
 import { inlineSegments } from './inline.js';
 import { containerSegments, scanContainer } from './container.js';
@@ -21,7 +21,7 @@ export function buildSkeleton(md: MarkdownIt, rawSource: string, parsedTokens?: 
   const lines = (endsWithNewline ? body.slice(0, -1) : body).split('\n');
   const tokens = parsedTokens ?? md.parse(body, {});
 
-  const segs: (string | number)[] = [];
+  const segs: Segment[] = [];
   const spans: string[] = [];
   const emitInline = (content: string, children: Token[] | null | undefined): void => {
     const r = inlineSegments(content ?? '', children ?? []);
@@ -45,9 +45,11 @@ export function buildSkeleton(md: MarkdownIt, rawSource: string, parsedTokens?: 
       emitRange(last, map[0]);
       const markup = t.markup ?? '#';
       if (/^#+$/.test(markup)) {
-        segs.push(markup, ' ');
+        const rawLine = lines[map[0]] ?? '';
+        const wsMatch = rawLine.slice(markup.length).match(/^[ \t]+/);
+        segs.push(markup, wsMatch ? wsMatch[0] : ' ');
         emitInline(inlineTok?.content ?? '', inlineTok?.children);
-        segs.push(trailingWhitespace(lines[map[0]] ?? '', inlineTok?.content ?? ''));
+        segs.push(trailingWhitespace(rawLine, inlineTok?.content ?? ''));
         segs.push('\n');
       } else {
         emitInline(inlineTok?.content ?? '', inlineTok?.children);
@@ -56,7 +58,9 @@ export function buildSkeleton(md: MarkdownIt, rawSource: string, parsedTokens?: 
           segs.push(trailingWhitespace(title, inlineTok.content ?? ''));
         }
         segs.push('\n');
-        if (inlineTok?.map) segs.push(lines[inlineTok.map[1]], '\n');
+        if (inlineTok?.map && inlineTok.map[1] < lines.length) {
+          segs.push(lines[inlineTok.map[1]], '\n');
+        }
       }
       last = map[1];
       i = inlineIdx + 2;
@@ -81,15 +85,6 @@ export function buildSkeleton(md: MarkdownIt, rawSource: string, parsedTokens?: 
       emitRange(last, map[0]);
       emitInline(t.content ?? '', t.children);
       segs.push(trailingWhitespace(lines.slice(map[0], map[1]).join('\n'), t.content ?? ''));
-      segs.push('\n');
-      last = map[1];
-      i++;
-      continue;
-    }
-
-    if (BLOCK_LITERAL_TYPES.has(t.type) && map && t.nesting === 1) {
-      emitRange(last, map[0]);
-      segs.push(lines.slice(map[0], map[1]).join('\n'));
       segs.push('\n');
       last = map[1];
       i++;

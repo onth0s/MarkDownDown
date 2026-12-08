@@ -1,8 +1,9 @@
 import { DIAGRAM as C } from '../../../constants.js';
-import type { Box, EdgeRoute, Point } from '../../svg-helpers.js';
-import { cubicRoute, lineRoute, roundedPolylineRoute, unionBox } from '../../svg-helpers.js';
+import type { Box, Point } from '../../svg-helpers.js';
+import { unionBox } from '../../svg-helpers.js';
+import { cubicRoute, lineRoute, roundedPolylineRoute, type EdgeRoute } from './route-primitives.js';
 import { edgeNodeCollisions, polylinesCross } from './collisions.js';
-import type { PlacedNode, PlacedEdge, Orientation } from './types.js';
+import type { PlacedNode, PlacedEdge, Obstacle, Orientation } from './types.js';
 
 /** Route a self-loop as a tight arc on one side of the node. */
 export function routeSelfLoop(
@@ -102,9 +103,9 @@ export function routeForward(
 export function routeAround(
   start: Point,
   end: Point,
-  obstacles: PlacedNode[],
+  obstacles: readonly Obstacle[],
   orientation: Orientation,
-  allOthers?: PlacedNode[],
+  allOthers?: readonly Obstacle[],
   existingEdges?: PlacedEdge[],
 ): EdgeRoute | null {
   if (!obstacles.length) return null;

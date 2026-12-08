@@ -1,3 +1,4 @@
+.mobile-nav { display:none; flex:none; }
 @media (max-width:900px) {
   .layout { display:block; }
   body { padding-top:64px; }
@@ -9,12 +10,11 @@
   body.nav-open .sidebar { left:0; }
   body.nav-open { overflow:hidden; }
   .article { width:min(var(--max),calc(100% - 32px)); padding-top:42px; }
-  .mobile-nav { display:block !important; }
+  .mobile-nav { display:block; }
   .topbar { gap:10px; }
   .search-box { width:min(360px, 32vw); }
   .search-count { display:none; }
 }
-.mobile-nav { display:none; flex:none; }
 @media (max-width:640px) {
   .search-toggle { display:inline-flex; margin-left:auto; }
   body.search-mode .search-toggle { margin-left:0; }
@@ -39,8 +39,8 @@
   .toolbar { gap: 4px; }
   .article { width:min(var(--max),calc(100% - 20px)); }
   .hero p { font-size:16.5px; }
-  .mirror-card { padding: 14px 14px !important; }
-  .mirror-probe-card { padding: 14px 12px !important; }
+  .mirror-card { padding: 14px 14px; }
+  .mirror-probe-card { padding: 14px 12px; }
   .mirror-header-title { flex-direction: column; align-items: flex-start; gap: 4px; }
   .mirror-target-locator { margin-left: 0; }
 }

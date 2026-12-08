@@ -18,10 +18,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { CAP_RATIO, DESC_RATIO, DIAGRAM } from '../src/constants.js';
+import { boxOverlaps, type Box, type Point as Pt } from '../src/renderer/svg-helpers.js';
 import { measureText } from '../src/renderer/text-metrics.js';
 import { htmlDecode } from '../src/util/escape.js';
 
-const USABLE_WIDTH = 1044; // --max (1080) minus the 18px padding per side
+const USABLE_WIDTH = DIAGRAM.CONTAINER_WIDTH_THRESHOLD; // --max (1080) minus the 18px padding per side
 
 type Attrs = Record<string, string>;
 
@@ -31,18 +33,19 @@ function attrs(tag: string): Attrs {
   return out;
 }
 
-interface Box { minX: number; minY: number; maxX: number; maxY: number }
-interface Pt { x: number; y: number }
-
 function box(x: number, y: number, w: number, h: number): Box {
   return { minX: x, minY: y, maxX: x + w, maxY: y + h };
 }
 
-function overlaps(a: Box, b: Box, tol = 0): boolean {
-  return (
-    a.minX < b.maxX - tol && a.maxX > b.minX + tol &&
-    a.minY < b.maxY - tol && a.maxY > b.minY + tol
-  );
+function precedingGroupTranslate(svg: string, index: number): Pt {
+  const openIdx = svg.lastIndexOf('<g', index);
+  const closeIdx = svg.lastIndexOf('</g>', index);
+  if (openIdx === -1 || openIdx < closeIdx) return { x: 0, y: 0 };
+  const openEnd = svg.indexOf('>', openIdx);
+  if (openEnd === -1 || openEnd > index) return { x: 0, y: 0 };
+  const openTag = svg.slice(openIdx, openEnd + 1);
+  const tr = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(openTag);
+  return tr ? { x: Number(tr[1]), y: Number(tr[2]) } : { x: 0, y: 0 };
 }
 
 /** Parse the `d` attribute of a path into a sampled polyline. */
@@ -205,14 +208,9 @@ function auditSvg(svg: string): Finding[] {
     const a = attrs(openTag);
     if (a.x === undefined) continue;
     const size = Number(a['font-size'] ?? 12);
-    let baseX = Number(a.x);
-    let baseY = Number(a.y);
-    const g = svg.slice(Math.max(0, m.index - 220), m.index);
-    const tr = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(g);
-    if (tr) {
-      baseX += Number(tr[1]);
-      baseY += Number(tr[2]);
-    }
+    const tr = precedingGroupTranslate(svg, m.index ?? 0);
+    const baseX = Number(a.x) + tr.x;
+    const baseY = Number(a.y) + tr.y;
     const anchor = a['text-anchor'] ?? 'start';
 
     const spans: Array<{ x: number; y: number; text: string }> = [];
@@ -239,21 +237,21 @@ function auditSvg(svg: string): Finding[] {
       const est = measureText(span.text, size, { bold });
       const left = anchor === 'middle' ? span.x - est / 2 : anchor === 'end' ? span.x - est : span.x;
       const line: Box = {
-        minX: left, minY: span.y - size * 0.72,
-        maxX: left + est, maxY: span.y + size * 0.21,
+        minX: left, minY: span.y - size * CAP_RATIO,
+        maxX: left + est, maxY: span.y + size * DESC_RATIO,
       };
 
       const host = shapes.find(
         s => span.x >= s.minX && span.x <= s.maxX && span.y >= s.minY - 1 && span.y <= s.maxY + 1
       );
-      if (host && (line.minX < host.minX - 0.5 || line.maxX > host.maxX + 0.5)) {
+      if (host && (line.minX < host.minX - DIAGRAM.OVERLAP_TOLERANCE || line.maxX > host.maxX + DIAGRAM.OVERLAP_TOLERANCE)) {
         findings.push({
           kind: 'text-overflow',
           detail: `"${span.text.slice(0, 32)}" spans ${line.minX.toFixed(0)}-${line.maxX.toFixed(0)} ` +
                   `inside shape ${host.minX.toFixed(0)}-${host.maxX.toFixed(0)}`,
         });
       }
-      if (!overlaps(line, viewBox, 0.5)) {
+      if (!boxOverlaps(line, viewBox, DIAGRAM.OVERLAP_TOLERANCE)) {
         findings.push({
           kind: 'text-clipped',
           detail: `"${span.text.slice(0, 32)}" falls outside the viewBox`,
@@ -267,7 +265,7 @@ function auditSvg(svg: string): Finding[] {
   // Node-vs-node.
   for (let i = 0; i < shapes.length; i++) {
     for (let k = i + 1; k < shapes.length; k++) {
-      if (overlaps(shapes[i], shapes[k], 0.5)) {
+      if (boxOverlaps(shapes[i], shapes[k], DIAGRAM.OVERLAP_TOLERANCE)) {
         findings.push({ kind: 'node-overlap', detail: `shape ${i} overlaps shape ${k}` });
       }
     }
@@ -279,7 +277,7 @@ function auditSvg(svg: string): Finding[] {
     .map(m => attrs(m[0]).d)
     .filter((d): d is string => !!d);
   paths.forEach((d, idx) => {
-    const pts = trimEnds(samplePath(d), 8);
+    const pts = trimEnds(samplePath(d), DIAGRAM.PORT_CLEAR);
     shapes.forEach((s, si) => {
       if (pts.some(p => p.x >= s.minX && p.x <= s.maxX && p.y >= s.minY && p.y <= s.maxY)) {
         findings.push({ kind: 'edge-through-node', detail: `edge ${idx} crosses shape ${si}` });
@@ -290,15 +288,11 @@ function auditSvg(svg: string): Finding[] {
   for (const m of svg.matchAll(/<rect[^>]*class="edge-label-bg"[^>]*\/?>/g)) {
     const a = attrs(m[0]);
     const lb = box(Number(a.x), Number(a.y), Number(a.width), Number(a.height));
-    // The label is drawn inside a <g transform=translate(...)>.
-    const g = svg.slice(Math.max(0, m.index - 220), m.index);
-    const tr = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(g);
-    if (tr) {
-      lb.minX += Number(tr[1]); lb.maxX += Number(tr[1]);
-      lb.minY += Number(tr[2]); lb.maxY += Number(tr[2]);
-    }
+    const tr = precedingGroupTranslate(svg, m.index ?? 0);
+    lb.minX += tr.x; lb.maxX += tr.x;
+    lb.minY += tr.y; lb.maxY += tr.y;
     shapes.forEach((s, si) => {
-      if (overlaps(lb, s, 0.5)) {
+      if (boxOverlaps(lb, s, DIAGRAM.OVERLAP_TOLERANCE)) {
         findings.push({ kind: 'label-on-node', detail: `edge label background overlaps shape ${si}` });
       }
     });
@@ -328,8 +322,8 @@ function auditSvg(svg: string): Finding[] {
   // Any ink outside the viewBox.
   for (const d of paths) {
     const b = polylineBox(samplePath(d));
-    if (!overlaps(b, viewBox, 0.5) || b.minX < viewBox.minX - 0.5 || b.minY < viewBox.minY - 0.5 ||
-        b.maxX > viewBox.maxX + 0.5 || b.maxY > viewBox.maxY + 0.5) {
+    if (!boxOverlaps(b, viewBox, DIAGRAM.OVERLAP_TOLERANCE) || b.minX < viewBox.minX - DIAGRAM.OVERLAP_TOLERANCE || b.minY < viewBox.minY - DIAGRAM.OVERLAP_TOLERANCE ||
+        b.maxX > viewBox.maxX + DIAGRAM.OVERLAP_TOLERANCE || b.maxY > viewBox.maxY + DIAGRAM.OVERLAP_TOLERANCE) {
       findings.push({ kind: 'edge-clipped', detail: `edge ink ${JSON.stringify(b)} exceeds viewBox` });
     }
   }

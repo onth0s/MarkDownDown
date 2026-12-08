@@ -141,6 +141,7 @@ function toggleDocStats(forceOpen) {
     docStats.hidden = false;
     docStats.classList.add('open');
     if (docStatsBtn) docStatsBtn.setAttribute('aria-expanded', 'true');
+    docStatsCloseBtn?.focus();
   } else {
     closeDocStats();
   }
@@ -178,6 +179,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && docStats && !docStats.hidden) {
     event.preventDefault();
     event.stopPropagation();
+    event.stopImmediatePropagation();
     closeDocStats();
     document.getElementById('menuBtn')?.focus();
   }

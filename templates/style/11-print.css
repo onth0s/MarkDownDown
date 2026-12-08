@@ -86,6 +86,8 @@
   .view-toggle-btn,
   .search-count,
   .mode-switch,
+  .heading-anchor,
+  .mirror-anchor-dot,
   #themeBtn {
     display: none !important;
   }
@@ -118,8 +120,6 @@
 
   /* Page break hygiene: keep atomic components intact */
   .code-wrap,
-  .diagram-card,
-  .table-wrap,
   .alert,
   blockquote,
   .mirror-card,

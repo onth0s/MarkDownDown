@@ -13,10 +13,6 @@ export function reverseTypo(s: string): string {
     .replace(/\u2014/g, '---');
 }
 
-export function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * Locate `want` inside `src` at or after `from`.
  *
@@ -34,11 +30,22 @@ export function locate(src: string, want: string, from: number): { at: number; l
     if (at >= 0) return { at, len: rev.length };
   }
 
-  const pat = new RegExp(want.split('').map(ch => '\\\\?' + escapeRegExp(ch)).join(''), 'y');
   for (let p = from; p + want.length <= src.length; p++) {
     if (src[p] === '\\') continue; // keep the escaping backslash in the literal
-    pat.lastIndex = p;
-    if (pat.test(src)) return { at: p, len: pat.lastIndex - p };
+    let si = p;
+    let wi = 0;
+    while (wi < want.length && si < src.length) {
+      if (src[si] === '\\' && si + 1 < src.length && src[si + 1] === want[wi]) {
+        si += 2;
+        wi++;
+      } else if (src[si] === want[wi]) {
+        si++;
+        wi++;
+      } else {
+        break;
+      }
+    }
+    if (wi === want.length) return { at: p, len: si - p };
   }
   return null;
 }
@@ -55,10 +62,10 @@ export function locate(src: string, want: string, from: number): { at: number; l
 export function findInBase(base: string, content: string, from: number): number {
   const direct = base.indexOf(content, from);
   if (direct >= 0) return direct;
-  const m = /[A-Za-z0-9\u00C0-\u024F]{6,}/.exec(content);
+  const m = /[\p{L}\p{N}]{6,}/u.exec(content);
   if (m) {
     const at = base.indexOf(m[0], from);
-    if (at >= 0) return at - m.index;
+    if (at >= 0) return Math.max(from, at - m.index);
   }
   return from;
 }

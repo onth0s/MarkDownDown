@@ -2,7 +2,8 @@
  * Template assembler.
  * Reads shell.html, injects {{placeholders}}, and handles --single vs --split.
  */
-import { loadTemplate } from '../util/template-loader.js';
+import crypto from 'node:crypto';
+import { loadTemplate, substituteTokens } from '../util/template-loader.js';
 import { hexToHsl, hslToHex } from '../util/color.js';
 import { escHtml } from '../util/escape.js';
 import { DEFAULT_ACCENT } from '../constants.js';
@@ -11,12 +12,10 @@ import { minifyCss, minifyJs, minifyHtml } from '../util/minify.js';
 import { extractProse } from './html-extract.js';
 import { pruneSkeleton, serializeSkeletonPayload, type Skeleton } from './skeleton/index.js';
 
-/**
- * Placeholder for the download payload, replaced post-minification.
- * Whitespace-free so the HTML minifier cannot alter it, and not a comment so
- * minifyHtml's comment stripper leaves it alone.
- */
-const SKELETON_TOKEN = 'MDD_SKELETON_PAYLOAD_TOKEN';
+function escapeInlineTagClose(content: string, tagName: 'script' | 'style'): string {
+  const re = new RegExp(`</(${tagName})`, 'gi');
+  return content.replace(re, '<\\/$1');
+}
 
 export interface AssembleOptions {
   title: string;
@@ -46,23 +45,20 @@ export interface AssembleOptions {
 }
 
 export function assembleHtml(opts: AssembleOptions): string {
-  let template = loadTemplate('shell.html');
+  const template = loadTemplate('shell.html');
 
   // Initial theme
   const initialTheme = opts.theme === 'light' ? 'light' : 'dark';
-  template = template.replace('data-theme="dark"', `data-theme="${initialTheme}"`);
-
-  // Basic replacements
-  template = template.replace(/\{\{title\}\}/g, () => escHtml(opts.title));
-  template = template.replace(/\{\{meta_description\}\}/g, () => escHtml(opts.metaDescription));
-  template = template.replace('{{body}}', () => opts.body);
-  template = template.replace('{{hero}}', () => opts.hero ?? '');
 
   // Logo and favicon injection
   const effectiveAccent = opts.accent ?? DEFAULT_ACCENT;
-  const defaultProcessed = opts.faviconHref && opts.logoSvg ? null : processLogo(undefined, effectiveAccent);
-  const faviconHref = opts.faviconHref ?? defaultProcessed!.faviconHref;
-  let logoMarkup = opts.logoSvg ?? defaultProcessed!.navbarLogo;
+  let faviconHref = opts.faviconHref;
+  let logoMarkup = opts.logoSvg;
+  if (!faviconHref || !logoMarkup) {
+    const defaultProcessed = processLogo(undefined, effectiveAccent);
+    faviconHref = faviconHref ?? defaultProcessed.faviconHref;
+    logoMarkup = logoMarkup ?? defaultProcessed.navbarLogo;
+  }
 
   // If logoMarkup contains static {L_xx} placeholders, populate them with the initial accent
   if (logoMarkup.includes('{L_')) {
@@ -70,19 +66,23 @@ export function assembleHtml(opts: AssembleOptions): string {
     logoMarkup = logoMarkup.replace(/\{L_(\d+)\}/g, (_, l) => hslToHex(targetH, targetS, parseInt(l, 10)));
   }
 
-  template = template.replace('{{favicon_href}}', () => escHtml(faviconHref));
-  template = template.replace('{{logo_svg}}', () => logoMarkup);
+  const skeleton = opts.skeleton;
+  const skeletonNonce = skeleton !== undefined ? `__MDD_SKEL_${crypto.randomBytes(6).toString('hex')}__` : '';
 
-  // Download payload: the tag ships a bare token that is swapped for the pruned
-  // skeleton after minification. The token must be whitespace-free so the HTML
-  // minifier cannot alter it, and it must not sit in the DOM (minifyHtml strips
-  // comments). Builds with no skeleton drop the tag entirely.
-  const embedSkeleton = opts.skeleton !== undefined;
-  if (!embedSkeleton) {
-    template = template.replace(
-      /<script type="application\/json" id="mdd-skeleton">MDD_SKELETON_PAYLOAD_TOKEN<\/script>/,
-      '',
-    );
+  const vars: Record<string, string | (() => string)> = {
+    'data-theme="dark"': `data-theme="${initialTheme}"`,
+    '{{title}}': () => escHtml(opts.title),
+    '{{meta_description}}': () => escHtml(opts.metaDescription),
+    '{{favicon_href}}': () => escHtml(faviconHref),
+    '{{logo_svg}}': () => logoMarkup,
+    '{{hero}}': () => opts.hero ?? '',
+    '{{body}}': () => opts.body,
+  };
+
+  if (skeleton !== undefined) {
+    vars['MDD_SKELETON_PAYLOAD_TOKEN'] = skeletonNonce;
+  } else {
+    vars['<script type="application/json" id="mdd-skeleton">MDD_SKELETON_PAYLOAD_TOKEN</script>'] = '';
   }
 
   if (opts.outputMode === 'single') {
@@ -96,36 +96,33 @@ export function assembleHtml(opts: AssembleOptions): string {
       js = minifyJs(js);
     }
 
-    template = template.replace(/<!-- SPLIT_LINK_CSS -->\n?/, '');
-    template = template.replace(/<!-- SPLIT_SCRIPT_SRC -->\n?/, '');
-    template = template.replace('{{css}}', () => css);
-    template = template.replace('{{js}}', () => js);
-
-    if (opts.minify === true) {
-      template = minifyHtml(template);
-    }
+    vars['<!-- SPLIT_LINK_CSS -->\n'] = '';
+    vars['<!-- SPLIT_LINK_CSS -->'] = '';
+    vars['<!-- SPLIT_SCRIPT_SRC -->\n'] = '';
+    vars['<!-- SPLIT_SCRIPT_SRC -->'] = '';
+    vars['{{css}}'] = () => escapeInlineTagClose(css, 'style');
+    vars['{{js}}'] = () => escapeInlineTagClose(js, 'script');
   } else {
-    template = template.replace(
-      /<!-- SPLIT_LINK_CSS -->\n?/,`
-<link rel="stylesheet" href="${escHtml(opts.cssHref ?? 'style.css')}">`
-    );
-    template = template.replace(
-      /<!-- SPLIT_SCRIPT_SRC -->\n?/,`
-<script src="${escHtml(opts.jsSrc ?? 'app.js')}"></script>`
-    );
-    template = template.replace(/<style>\{\{css\}\}<\/style>/, '');
-    template = template.replace(/<script>\{\{js\}\}<\/script>/, '');
+    vars['<!-- SPLIT_LINK_CSS -->'] = `\n<link rel="stylesheet" href="${escHtml(opts.cssHref ?? 'style.css')}">`;
+    vars['<!-- SPLIT_SCRIPT_SRC -->'] = `\n<script src="${escHtml(opts.jsSrc ?? 'app.js')}"></script>`;
+    vars['<style>{{css}}</style>'] = '';
+    vars['<script>{{js}}</script>'] = '';
+  }
+
+  let html = substituteTokens(template, vars);
+  if (opts.minify === true) {
+    html = minifyHtml(html);
   }
 
   // Serialize the download payload last, against the FINAL html. Prose runs are
   // read from the shipped markup (minifier included), so the pruned span set
   // reflects exactly what a browser will see on right-click.
-  if (embedSkeleton) {
-    const prose = extractProse(template);
-    const pruned = pruneSkeleton(opts.skeleton!, prose);
+  if (skeleton !== undefined) {
+    const prose = extractProse(html);
+    const pruned = pruneSkeleton(skeleton, prose);
     const payload = serializeSkeletonPayload(pruned, opts.sourceName ?? 'document.mdd');
-    return template.replace(SKELETON_TOKEN, () => payload);
+    return html.replace(skeletonNonce, () => payload);
   }
 
-  return template;
+  return html;
 }

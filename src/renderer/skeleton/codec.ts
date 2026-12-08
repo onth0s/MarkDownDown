@@ -1,31 +1,15 @@
-import { SKELETON } from '../../constants.js';
 import { FRONTMATTER_BLOCK_RE } from '../../parser/frontmatter.js';
 import { safeJsonForScript } from '../../util/escape.js';
+import {
+  PROSE,
+  SKIP_RUN,
+  spanAt,
+  assembleFromSkeleton,
+  type Segment,
+  type Skeleton,
+} from './assemble.js';
 
-/** Placeholder opcode: take the next prose run from the DOM, in document order. */
-export const PROSE = SKELETON.PROSE;
-
-/**
- * Opcode: consume the next DOM prose run WITHOUT emitting it. Used when a
- * PROSE slot was replaced by a source-verbatim literal (byte fidelity), so
- * run/slot alignment is preserved.
- */
-export const SKIP_RUN = SKELETON.SKIP_RUN;
-
-/** A skeleton segment: literal source text, a PROSE slot, or a SKIP_RUN. */
-export type Segment = string | number;
-
-export interface Skeleton {
-  v: 1;
-  /** Verbatim frontmatter text ('' when the document has none). */
-  fm: string;
-  /** Ordered block templates. */
-  b: Segment[];
-  /** Dominant line ending of the source. */
-  eol: '\n' | '\r\n';
-  /** Verbatim source text per PROSE slot. */
-  spans?: string[] | Record<number, string>;
-}
+export { PROSE, SKIP_RUN, spanAt, assembleFromSkeleton, type Segment, type Skeleton };
 
 /**
  * Detect the dominant line ending of a source string.
@@ -44,20 +28,6 @@ export function detectEol(src: string): '\n' | '\r\n' {
 export function extractFrontmatter(src: string): string {
   const m = src.match(FRONTMATTER_BLOCK_RE);
   return m ? m[0] : '';
-}
-
-/** Read a slot's source span from either `spans` shape; undefined when absent. */
-export function spanAt(spans: Skeleton['spans'], slot: number): string | undefined {
-  if (!spans) return undefined;
-  if (Array.isArray(spans)) {
-    const v = spans[slot];
-    return typeof v === 'string' ? v : undefined;
-  }
-  if (Object.hasOwn(spans, slot)) {
-    const v = spans[slot];
-    return typeof v === 'string' ? v : undefined;
-  }
-  return undefined;
 }
 
 /**
@@ -89,6 +59,11 @@ export function serializeSkeletonPayload(sk: Skeleton, name: string): string {
 /** Parse and validate a skeleton JSON payload. */
 export function parseSkeleton(text: string): Skeleton {
   const raw: unknown = JSON.parse(text);
+  return validateSkeletonObject(raw);
+}
+
+/** Validate an already-parsed skeleton object. */
+export function validateSkeletonObject(raw: unknown): Skeleton {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('invalid skeleton payload');
   }
@@ -97,24 +72,16 @@ export function parseSkeleton(text: string): Skeleton {
   if (!Array.isArray(sk.b) || typeof sk.fm !== 'string') {
     throw new Error('malformed skeleton structure');
   }
-  return sk as Skeleton;
-}
-
-/**
- * Rebuild markdown source from a skeleton plus the prose runs read from the DOM.
- */
-export function assembleFromSkeleton(sk: Skeleton, prose: string[]): string {
-  let p = 0;
-  const parts: string[] = [sk.fm];
+  if (sk.eol !== '\n' && sk.eol !== '\r\n') {
+    throw new Error('malformed skeleton line ending');
+  }
   for (const seg of sk.b) {
-    if (seg === PROSE) {
-      parts.push(prose[p++] ?? '');
-    } else if (seg === SKIP_RUN) {
-      p++;
-    } else {
-      parts.push(String(seg));
+    if (typeof seg !== 'string' && seg !== PROSE && seg !== SKIP_RUN) {
+      throw new Error('malformed skeleton segment');
     }
   }
-  const joined = parts.join('');
-  return sk.eol === '\r\n' ? joined.replace(/\n/g, '\r\n') : joined;
+  if (sk.spans !== undefined && typeof sk.spans !== 'object') {
+    throw new Error('malformed skeleton spans');
+  }
+  return sk as Skeleton;
 }

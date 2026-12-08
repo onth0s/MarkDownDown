@@ -1,8 +1,9 @@
 import { DIAGRAM as C } from '../../../constants.js';
-import type { EdgeRoute, Point } from '../../svg-helpers.js';
+import type { Point } from '../../svg-helpers.js';
 import { boxOverlaps, inflateBox as inflate, polylineLengths } from '../../svg-helpers.js';
+import type { EdgeRoute } from './route-primitives.js';
 import { measureInline } from '../../text-metrics.js';
-import type { PlacedNode, PlacedLabel } from './types.js';
+import type { Obstacle, PlacedLabel } from './types.js';
 
 export function labelBox(text: string, x: number, y: number, precomputedW?: number): PlacedLabel {
   const w = precomputedW ?? (measureInline(text, C.EDGE_LABEL_SIZE, {}) + C.EDGE_LABEL_PAD * 2);
@@ -42,7 +43,7 @@ export function pointAtFraction(points: Point[], t: number, precomputed?: { segs
  * Place an edge label at the first position along its route where the label
  * background clears every node. Falls back to the route midpoint.
  */
-export function placeLabel(route: EdgeRoute, text: string, nodes: PlacedNode[]): PlacedLabel {
+export function placeLabel(route: EdgeRoute, text: string, nodes: readonly Obstacle[]): PlacedLabel {
   const candidates: number[] = [];
   for (let t = 0.5; t >= 0.24; t -= 0.04) candidates.push(t);
   for (let t = 0.56; t <= 0.76; t += 0.04) candidates.push(t);

@@ -27,6 +27,7 @@ export interface FormattedSpan {
 // Delimiters can also enclose backtick code, e.g. **`Alt+1`**
 // Underscore delimiters require non-alphanumeric boundaries to avoid mangling snake_case identifiers
 const TOKEN_PATTERN = '(`[^`]+`|\\\\\\[\\[[^\\]\\n]+\\]\\]|\\[\\[[^\\]\\n|]+(?:\\|[^\\]\\n]+)?\\]\\]|\\*\\*\\*[^*]+\\*\\*\\*|(?<![a-zA-Z0-9])___[^_]+___(?![a-zA-Z0-9])|\\*\\*(?:.+?)\\*\\*|(?<![a-zA-Z0-9])__(?:.+?)__(?![a-zA-Z0-9])|~~[^~]+~~|\\*[^*]+\\*|(?<![a-zA-Z0-9])_[^_]+_(?![a-zA-Z0-9]))';
+const TOKEN_RE = new RegExp(TOKEN_PATTERN, 'g');
 
 export interface InlineMarkdownOptions {
   linkResolver?: (target: string, display: string) => { href: string } | null;
@@ -38,14 +39,13 @@ export interface InlineMarkdownOptions {
 export function parseInlineMarkdown(input: string, options?: InlineMarkdownOptions): FormattedSpan[] {
   if (!input) return [];
 
-  const tokenRe = new RegExp(TOKEN_PATTERN, 'g');
   const spans: FormattedSpan[] = [];
   let lastIdx = 0;
-  let match: RegExpExecArray | null;
 
-  while ((match = tokenRe.exec(input)) !== null) {
-    if (match.index > lastIdx) {
-      spans.push({ text: input.slice(lastIdx, match.index) });
+  for (const match of input.matchAll(TOKEN_RE)) {
+    const matchIdx = match.index ?? 0;
+    if (matchIdx > lastIdx) {
+      spans.push({ text: input.slice(lastIdx, matchIdx) });
     }
 
     const raw = match[0];
@@ -99,7 +99,7 @@ export function parseInlineMarkdown(input: string, options?: InlineMarkdownOptio
       spans.push({ text: raw });
     }
 
-    lastIdx = match.index + raw.length;
+    lastIdx = matchIdx + raw.length;
   }
 
   if (lastIdx < input.length) {

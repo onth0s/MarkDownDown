@@ -6,19 +6,11 @@
  * assertions — and the suite has to notice. A mutation that survives means the
  * corresponding assertion is vacuous.
  */
-import { runMutationSuite } from './lib/mutation-runner.js';
+import { runMutationSuite, type CodeMutation } from './lib/mutation-runner.js';
 
 const ROOT = process.cwd();
 
-interface Mutation {
-  name: string;
-  file: string;
-  find: RegExp;
-  mutate: (m: string) => string;
-  suites: string;
-}
-
-const MUTATIONS: Mutation[] = [
+const MUTATIONS: CodeMutation[] = [
   {
     name: 'under-measure text (R1: text overruns its box)',
     file: 'src/renderer/text-metrics.ts',
@@ -72,7 +64,7 @@ const MUTATIONS: Mutation[] = [
   },
   {
     name: 'download icon left unlabelled (a11y)',
-    file: 'src/pipeline/copy-buttons.ts',
+    file: 'src/renderer/blocks/chrome.ts',
     find: /aria-hidden="true" focusable="false"><path d="M21 15v4/,
     mutate: () => 'focusable="false"><path d="M21 15v4',
     suites: 'tests/diagram-a11y',

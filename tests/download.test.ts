@@ -184,7 +184,7 @@ describe('Download .mdd: embedded skeleton + byte-identical recovery', () => {
     // typographer rewrite both need a source-verbatim span.
     expect(overrides).toBeGreaterThan(0);
     // Without fidelity the naive assembly must differ (i.e. the spans matter).
-    expect(assembleFromSkeleton(embedded!, runs)).not.toBe(rawSource);
+    expect(assembleFromSkeleton({ ...embedded!, spans: [] }, runs)).not.toBe(rawSource);
   });
 
   test('checkRoundTrip auto-picks up the embedded skeleton (no explicit skeletonText)', () => {

@@ -210,6 +210,7 @@ export interface MarkdownRenderEnv {
   directWrapRender?: boolean;
   tableLinkResolver?: (target: string, display: string) => { href: string } | null;
   mirrorAnchorMap?: Map<string, { mirrorId: string; title: string }>;
+  mirrorPreParsed?: WeakMap<Token, { model: MirrorBlockModel; titleAttr: string; subkindAttr: string }>;
   mirrorStats?: { blocks: number; items: number; probes: number };
   mirrorSeenIds?: Map<string, number>;
   nearestHeadingByToken?: WeakMap<Token, string>;

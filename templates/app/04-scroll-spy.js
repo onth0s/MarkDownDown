@@ -118,7 +118,9 @@ export function adjustArticleBottomPadding() {
   const lastSectionHeight = Math.max(0, rawArticleBottom - lastHeadingTop);
   const THRESHOLD = 92;
   const needed = Math.max(80, Math.ceil(window.innerHeight - THRESHOLD - lastSectionHeight + 60));
-  article.style.paddingBottom = `${needed}px`;
+  if (Math.abs(needed - currentPadding) > 1) {
+    article.style.paddingBottom = `${needed}px`;
+  }
 }
 hooks.adjustArticleBottomPadding = adjustArticleBottomPadding;
 

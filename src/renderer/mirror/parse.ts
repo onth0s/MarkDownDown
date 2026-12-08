@@ -36,7 +36,7 @@ export function mirrorParse(source: string, subkindHint?: string, explicitId?: s
   const items: MirrorQAItem[] = [];
   const probes: MirrorProbe[] = [];
 
-  let currentQA: { question: string; answerLines: string[]; lineNum: number } | null = null;
+  let currentQA: { question: string; answerLines: string[]; inAnswer: boolean; lineNum: number } | null = null;
   let currentProbe: {
     claim: string;
     options: MirrorOption[];
@@ -106,18 +106,20 @@ export function mirrorParse(source: string, subkindHint?: string, explicitId?: s
       continue;
     }
 
-    // 1. TITLE: directive
-    const titleMatch = trimmed.match(/^TITLE:\s*(.+)$/i);
-    if (titleMatch && !title) {
-      title = titleMatch[1].trim();
-      continue;
-    }
+    // 1. TITLE: directive (header only, before any Q&A or probe begins)
+    if (!currentQA && !currentProbe) {
+      const titleMatch = trimmed.match(/^TITLE:\s*(.+)$/i);
+      if (titleMatch && !title) {
+        title = titleMatch[1].trim();
+        continue;
+      }
 
-    // 1b. TARGET: directive
-    const targetMatch = trimmed.match(/^TARGET:\s*(.+)$/i);
-    if (targetMatch && !target) {
-      target = targetMatch[1].trim();
-      continue;
+      // 1b. TARGET: directive
+      const targetMatch = trimmed.match(/^TARGET:\s*(.+)$/i);
+      if (targetMatch && !target) {
+        target = targetMatch[1].trim();
+        continue;
+      }
     }
 
     // 2. PROBE directive: PROBE: ... or CLAIM: ... or ALIGNMENT: ...
@@ -197,15 +199,17 @@ export function mirrorParse(source: string, subkindHint?: string, explicitId?: s
       currentQA = {
         question: questionMatch[1].trim(),
         answerLines: [],
+        inAnswer: false,
         lineNum,
       };
       if (kind === 'generic') kind = 'qa';
       continue;
     }
 
-    // 7. Q&A / FAQ: Answer line (A: ..., Answer: ..., Author: ...)
-    const answerMatch = trimmed.match(/^(?:A|ANSWER|CLARIFICATION)\s*[:：]\s*(.*)$/i);
+    // 7. Q&A / FAQ: Answer line (A: ..., Answer: ..., Clarification: ..., Author: ...)
+    const answerMatch = trimmed.match(/^(?:A|ANSWER|CLARIFICATION|AUTHOR)\s*[:：]\s*(.*)$/i);
     if (currentQA && answerMatch) {
+      currentQA.inAnswer = true;
       if (answerMatch[1].trim()) {
         currentQA.answerLines.push(answerMatch[1].trim());
       }
@@ -214,7 +218,7 @@ export function mirrorParse(source: string, subkindHint?: string, explicitId?: s
 
     // If inside a QA item, accumulate lines
     if (currentQA) {
-      if (currentQA.answerLines.length > 0) {
+      if (currentQA.inAnswer) {
         currentQA.answerLines.push(rawLine.trimEnd());
       } else {
         currentQA.question += ' ' + trimmed;
@@ -230,6 +234,7 @@ export function mirrorParse(source: string, subkindHint?: string, explicitId?: s
       currentQA = {
         question: trimmed.replace(/^Q\d*\s*[:：]\s*/i, '').trim(),
         answerLines: [],
+        inAnswer: false,
         lineNum,
       };
       continue;

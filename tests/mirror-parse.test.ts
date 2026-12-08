@@ -41,6 +41,19 @@ A: Auto-inferred answer.
     expect(model.kind).toBe('qa');
     expect(model.items).toHaveLength(1);
   });
+
+  test('handles multi-line answer starting on the line after A:', () => {
+    const source = `
+Q: Multi-line question?
+A:
+First answer line.
+Second answer line.
+`;
+    const model = mirrorParse(source, 'qa');
+    expect(model.items).toHaveLength(1);
+    expect(model.items[0].question).toBe('Multi-line question?');
+    expect(model.items[0].answer).toBe('First answer line.\nSecond answer line.');
+  });
 });
 
 describe('mirrorParse: Alignment Probes', () => {

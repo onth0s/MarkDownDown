@@ -1,4 +1,5 @@
 import type Token from 'markdown-it/lib/token.mjs';
+import type { Segment } from './codec.js';
 import { findInBase } from './locate.js';
 import { inlineSegments } from './inline.js';
 
@@ -69,8 +70,8 @@ function measureInBase(base: string, content: string, found: number): { prefixes
  * Walk a container (list / blockquote / table) against a verbatim slice of its
  * source lines.
  */
-export function containerSegments(base: string, inlines: Token[]): { segs: (string | number)[]; spans: string[] } {
-  const segs: (string | number)[] = [];
+export function containerSegments(base: string, inlines: Token[]): { segs: Segment[]; spans: string[] } {
+  const segs: Segment[] = [];
   const spans: string[] = [];
   let cursor = 0;
   for (const tok of inlines) {

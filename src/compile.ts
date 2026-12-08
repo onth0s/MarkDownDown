@@ -96,12 +96,19 @@ export function build(options: Options): BuildResult {
   const skeleton = buildSkeleton(md, rawSource, tokens);
   const sourceName = path.basename(options.inputFile, path.extname(options.inputFile)) + '.mdd';
 
+  const hasMath = tokens.some(
+    (t) =>
+      t.type === 'math_block' ||
+      (t.type === 'inline' && t.children?.some((c) => c.type === 'math_inline' || c.type === 'math_display')),
+  );
+
   // 8. Assemble in-memory
   const assembled = assembleDocument({
     ctx,
     bodyHtml,
     mddSkeleton: skeleton,
     mddSourceName: sourceName,
+    hasMath,
   });
 
   const inMemorySize = resolvedOptions.outputMode === 'single'
@@ -138,7 +145,7 @@ export function build(options: Options): BuildResult {
  */
 export function compileToDisk(options: Options): CompileResult {
   const built = build(options);
-  const finalSize = writeOutput(built.assembled.finalOutputFile ? { ...options, accent: built.stats?.accent ?? options.accent } : options, built.assembled, built.assetsDir, built.warnings);
+  const finalSize = writeOutput({ ...options, accent: built.stats?.accent ?? options.accent }, built.assembled, built.assetsDir, built.warnings);
   if (built.stats) {
     built.stats.sizeBytes = finalSize;
   }

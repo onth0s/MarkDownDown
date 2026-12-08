@@ -1,6 +1,7 @@
 import { DIAGRAM as C } from '../../../constants.js';
-import { polylineLengths, type EdgeRoute, type Point } from '../../svg-helpers.js';
-import type { PlacedNode, EdgeNodeCollision } from './types.js';
+import { polylineLengths, type Point } from '../../svg-helpers.js';
+import type { EdgeRoute } from './route-primitives.js';
+import type { Obstacle, EdgeNodeCollision } from './types.js';
 
 /** Half-width available for text at vertical offset `dy` inside a rhombus. */
 export function rhombusHalfWidth(w: number, h: number, dy: number): number {
@@ -46,12 +47,16 @@ export function trimPolylineEnds(points: Point[], distance: number): Point[] {
   return inner;
 }
 
+function obstacleId(o: Obstacle): string {
+  return 'node' in o ? o.node.id : o.id;
+}
+
 /**
  * Report the nodes an edge passes through.
  */
 export function edgeNodeCollisions(
   route: EdgeRoute,
-  nodes: PlacedNode[],
+  nodes: readonly Obstacle[],
   clearance = C.PORT_CLEAR,
 ): EdgeNodeCollision[] {
   const body = trimPolylineEnds(route.points, clearance);
@@ -63,7 +68,7 @@ export function edgeNodeCollisions(
         samples++;
       }
     }
-    if (samples > 0) hits.push({ nodeId: n.node.id, samples });
+    if (samples > 0) hits.push({ nodeId: obstacleId(n), samples });
   }
   return hits;
 }

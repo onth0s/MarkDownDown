@@ -11,7 +11,7 @@ import { mathPlugin } from './math.js';
 import { isSafeUrl, escHtml } from '../util/escape.js';
 import { resolveFileLink } from '../util/file-link.js';
 import type { MarkdownRenderEnv } from '../types.js';
-import { DOWNLOAD_BTNS_HTML } from '../pipeline/copy-buttons.js';
+import { DOWNLOAD_BTNS_HTML } from '../renderer/blocks/chrome.js';
 
 export function createMarkdownParser(): MarkdownIt {
   const md = new MarkdownIt({

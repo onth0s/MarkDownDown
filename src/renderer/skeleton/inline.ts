@@ -1,12 +1,12 @@
 import type Token from 'markdown-it/lib/token.mjs';
-import { PROSE } from './codec.js';
+import { PROSE, type Segment } from './codec.js';
 import { locate, isProseChild } from './locate.js';
 
 /**
  * Build the template segments for one inline block.
  */
-export function inlineSegments(content: string, children: Token[]): { segs: (string | number)[]; spans: string[] } {
-  const segs: (string | number)[] = [];
+export function inlineSegments(content: string, children: Token[]): { segs: Segment[]; spans: string[] } {
+  const segs: Segment[] = [];
   const spans: string[] = [];
   let cursor = 0;
   let openMarker = false;

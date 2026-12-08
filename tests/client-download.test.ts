@@ -8,6 +8,8 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import esbuild from 'esbuild';
+import { assembleFromSkeleton } from '../src/renderer/skeleton/assemble.js';
+import { SKELETON as SKELETON_CONST } from '../src/constants.js';
 
 type AnyNode = FakeEl | FakeText;
 
@@ -244,6 +246,12 @@ function runClient(payload: unknown, article: FakeEl | null): Harness {
         },
         closeAllPopovers() { /* no-op */ },
       };
+    }
+    if (mod.endsWith('assemble.ts') || mod.endsWith('assemble.js')) {
+      return { assembleFromSkeleton };
+    }
+    if (mod.endsWith('constants.ts') || mod.endsWith('constants.js')) {
+      return { SKELETON: SKELETON_CONST };
     }
     return {};
   };

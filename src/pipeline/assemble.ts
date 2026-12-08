@@ -17,6 +17,7 @@ import { hexToRgb } from '../util/color.js';
 import { toErrorMessage } from '../util/error.js';
 import { processLogo } from '../renderer/logo.js';
 import { readOptionalTextFile } from '../util/optional-file.js';
+import { minifyCss, minifyJs } from '../util/minify.js';
 
 /** Recursively copy a directory, skipping dotfiles and symlinks. */
 function safeCopyDir(src: string, dest: string): void {
@@ -76,10 +77,11 @@ export interface AssembleDocumentParams {
   bodyHtml: string;
   mddSkeleton?: Skeleton;
   mddSourceName?: string;
+  hasMath?: boolean;
 }
 
 export function assembleDocument(params: AssembleDocumentParams): AssembledDocument {
-  const { ctx, bodyHtml, mddSkeleton, mddSourceName } = params;
+  const { ctx, bodyHtml, mddSkeleton, mddSourceName, hasMath = true } = params;
   const options = ctx.options;
   const meta = ctx.meta;
   const hero = ctx.hero;
@@ -107,7 +109,7 @@ export function assembleDocument(params: AssembleDocumentParams): AssembledDocum
 
   const effectiveBgLum = meta.bgLum ?? options.bgLum;
   const lumParams = computeLuminosityParams(effectiveBgLum);
-  const css = buildCss(accent, accentRgb, effectiveBgLum);
+  const css = buildCss(accent, accentRgb, effectiveBgLum, hasMath);
   const js = buildJs({
     accent,
     routes,
@@ -188,15 +190,17 @@ export function writeOutput(
     const htmlPath = path.join(outDir, `${stem}.html`);
     const cssPath = path.join(outDir, 'style.css');
     const jsPath = path.join(outDir, 'app.js');
+    const rawCss = assembled.customCssContent ? `${assembled.css}\n${assembled.customCssContent}` : assembled.css;
+    const rawJs = assembled.customJsContent ? `${assembled.js}\n${assembled.customJsContent}` : assembled.js;
+    const outCss = options.minify === true ? minifyCss(rawCss) : rawCss;
+    const outJs = options.minify === true ? minifyJs(rawJs) : rawJs;
     fs.writeFileSync(htmlPath, assembled.html, 'utf8');
-    fs.writeFileSync(cssPath, assembled.customCssContent ? `${assembled.css}\n${assembled.customCssContent}` : assembled.css, 'utf8');
-    fs.writeFileSync(jsPath, assembled.customJsContent ? `${assembled.js}\n${assembled.customJsContent}` : assembled.js, 'utf8');
+    fs.writeFileSync(cssPath, outCss, 'utf8');
+    fs.writeFileSync(jsPath, outJs, 'utf8');
     finalSize =
       Buffer.byteLength(assembled.html, 'utf8') +
-      Buffer.byteLength(assembled.css, 'utf8') +
-      Buffer.byteLength(assembled.js, 'utf8') +
-      Buffer.byteLength(assembled.customCssContent ?? '', 'utf8') +
-      Buffer.byteLength(assembled.customJsContent ?? '', 'utf8');
+      Buffer.byteLength(outCss, 'utf8') +
+      Buffer.byteLength(outJs, 'utf8');
 
     if (fs.existsSync(assetsDir)) {
       const destAssets = path.join(outDir, 'assets');

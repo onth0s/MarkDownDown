@@ -35,6 +35,7 @@ export interface DiagramNode {
   order: number;
   w: number;
   h: number;
+  lrW?: number;
   labelOrd: number;
   titleLines: FormattedSpan[][];
   subLines: FormattedSpan[][];

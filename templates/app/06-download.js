@@ -1,4 +1,6 @@
 import { downloadBlob, closeAllPopovers } from './01-core.js';
+import { assembleFromSkeleton } from '../../src/renderer/skeleton/assemble.ts';
+import { SKELETON } from '../../src/constants.ts';
 
 // ── Download original .mdd (right-click the document logo) ───────────────────
 // Reconstructs the exact source from the DOM prose runs plus the embedded
@@ -23,11 +25,8 @@ if (mddSkeletonEl && mddBrand && mddArticle) {
     mddPayload = null;
   }
   if (mddPayload && mddPayload.skeleton && Array.isArray(mddPayload.skeleton.b)) {
-    const PROSE_SLOT = typeof __SKELETON_PROSE_SLOT__ !== 'undefined' ? __SKELETON_PROSE_SLOT__ : -1;
-    const SKIP_RUN = typeof __SKELETON_SKIP_RUN__ !== 'undefined' ? __SKELETON_SKIP_RUN__ : -2;
-    const SKIPPED_TAGS = typeof __SKELETON_SKIPPED_TAGS__ !== 'undefined'
-      ? __SKELETON_SKIPPED_TAGS__
-      : { svg: 1, pre: 1, button: 1, script: 1, style: 1, textarea: 1 };
+    const SKIPPED_TAGS = Object.fromEntries(SKELETON.SKIPPED_TAGS.map(t => [t, 1]));
+    const SKIPPED_CLASSES = new Set(SKELETON.SKIPPED_CLASSES);
 
 
     // Flat text-node walk, mirroring stripChrome + extractProse: skip chrome
@@ -88,58 +87,14 @@ if (mddSkeletonEl && mddBrand && mddArticle) {
             open = false;
             continue;
           }
-          if (n.classList && (
-            n.classList.contains('heading-anchor') ||
-            n.classList.contains('hero') ||
-            n.classList.contains('mirror-block') ||
-            n.classList.contains('code-title-bar') ||
-            n.classList.contains('code-actions') ||
-            n.classList.contains('alert-title')
-          )) continue;
+          if (n.classList && [...SKIPPED_CLASSES].some(c => n.classList.contains(c))) continue;
           mddProseRuns(n, out);
           open = false;
         }
       }
     }
 
-    // assembleFromSkeleton, including span-based byte fidelity. The payload is
-    // pruned at build time to the slots whose DOM run cannot reproduce the
-    // source text (typographer rewrites, minified whitespace), so a present
-    // span is always the override and absent spans fall through to the run.
-    function mddAssemble(sk, runs) {
-      const spans = sk.spans || {};
-      const b = sk.b;
-      const parts = [sk.fm || ''];
-      let p = 0;
-      let slot = 0;
-      for (let i = 0; i < b.length; i++) {
-        const seg = b[i];
-        if (seg === PROSE_SLOT) {
-          const run = p < runs.length ? runs[p] : undefined;
-          p++;
-          const span = typeof spans[slot] === 'string' ? spans[slot] : undefined;
-          slot++;
-          if (span !== undefined) {
-            parts.push(span);
-          } else {
-            parts.push(run === undefined ? '' : run);
-          }
-        } else if (seg === SKIP_RUN) {
-          p++;
-          slot++;
-        } else if (typeof seg === 'number') {
-          parts.push(p < runs.length ? runs[p] : '');
-          p++;
-        } else {
-          parts.push(seg);
-        }
-      }
-      let out = parts.join('');
-      if (sk.eol === '\r\n') {
-        out = out.replace(/(?<!\r)\n/g, '\r\n');
-      }
-      return out;
-    }
+    const mddAssemble = assembleFromSkeleton;
 
     // Hand the reconstructed bytes over as a .mdd download.
     function mddDownload(filename, text) {

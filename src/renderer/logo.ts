@@ -5,19 +5,115 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ProcessedLogo } from '../types.js';
-import { LOGO } from '../constants.js';
-import { darkenHex, getContrastFg, parseAnyColor, hexToHsl, hslToHex } from '../util/color.js';
-import { escHtml } from '../util/escape.js';
+import { LOGO, DEFAULT_ACCENT } from '../constants.js';
+import { darkenHex, getContrastFg, parseAnyColor, hexToHsl, hslToHex, isValidHex, formatHexWithHash } from '../util/color.js';
+import { escHtml, htmlDecode } from '../util/escape.js';
 import { getMime } from '../util/mime.js';
+import { CompileError } from '../util/error.js';
 
 const VIEWBOX_RE = /^-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}$/;
 
+const DANGEROUS_CONTAINER_TAGS = [
+  'script',
+  'style',
+  'foreignobject',
+  'animate',
+  'animatetransform',
+  'animatemotion',
+  'set',
+  'use',
+  'image',
+  'iframe',
+  'object',
+  'embed',
+];
+
+const ALLOWED_SVG_TAGS = new Set([
+  'svg',
+  'g',
+  'defs',
+  'symbol',
+  'title',
+  'desc',
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan',
+  'lineargradient',
+  'radialgradient',
+  'stop',
+  'clippath',
+  'mask',
+  'pattern',
+]);
+
 function sanitizeSvgContent(svg: string): string {
-  return svg
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject>/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/\s+(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript|vbscript|data:text\/html)[^"]*"|'\s*(?:javascript|vbscript|data:text\/html)[^']*')/gi, '');
+  let cleaned = svg
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<!DOCTYPE[^>]*>/gi, '')
+    .replace(/<\?[\s\S]*?\?>/g, '');
+
+  for (const tag of DANGEROUS_CONTAINER_TAGS) {
+    cleaned = cleaned
+      .replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, 'gi'), '')
+      .replace(new RegExp(`<${tag}\\b[^>]*\\/?>`, 'gi'), '');
+  }
+
+  // Strip disallowed tags while keeping safe SVG elements and filtering their attributes
+  cleaned = cleaned.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>/g, (full, slash: string, rawTag: string, rawAttrs: string) => {
+    const tag = rawTag.toLowerCase();
+    if (!ALLOWED_SVG_TAGS.has(tag)) return '';
+    if (slash) return `</${rawTag}>`;
+
+    const selfClosing = rawAttrs.trimEnd().endsWith('/');
+    const attrSource = selfClosing ? rawAttrs.trimEnd().slice(0, -1) : rawAttrs;
+
+    const safeAttrs: string[] = [];
+    const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+    let m: RegExpExecArray | null;
+    while ((m = attrRe.exec(attrSource)) !== null) {
+      const attrName = m[1];
+      const lowerName = attrName.toLowerCase();
+      if (lowerName.startsWith('on')) continue;
+
+      const val = m[2] ?? m[3] ?? m[4] ?? '';
+      if (lowerName === 'href' || lowerName === 'xlink:href') {
+        const decoded = [...htmlDecode(val)].filter((ch) => ch.charCodeAt(0) > 0x20).join('');
+        if (!decoded.startsWith('#')) continue;
+      }
+
+      if (lowerName === 'style') {
+        const sanitizedStyle = val.replace(/url\s*\([^)]*\)/gi, '').replace(/expression\s*\([^)]*\)/gi, '');
+        const q = m[3] !== undefined && m[2] === undefined ? "'" : '"';
+        safeAttrs.push(`${attrName}=${q}${sanitizedStyle}${q}`);
+        continue;
+      }
+
+      if (m[2] !== undefined) safeAttrs.push(`${attrName}="${m[2]}"`);
+      else if (m[3] !== undefined) safeAttrs.push(`${attrName}='${m[3]}'`);
+      else if (m[4] !== undefined) safeAttrs.push(`${attrName}="${m[4]}"`);
+      else safeAttrs.push(attrName);
+    }
+
+    const attrStr = safeAttrs.length > 0 ? ' ' + safeAttrs.join(' ') : '';
+    return `<${rawTag}${attrStr}${selfClosing ? '/' : ''}>`;
+  });
+
+  return cleaned;
+}
+
+function extractSvgInner(rawSvg: string): string {
+  const openMatch = rawSvg.match(/<svg\b[^>]*>/i);
+  if (!openMatch || openMatch.index === undefined) return rawSvg;
+  const start = openMatch.index + openMatch[0].length;
+  const closeIdx = rawSvg.toLowerCase().lastIndexOf('</svg>');
+  if (closeIdx <= start) return rawSvg.slice(start);
+  return rawSvg.slice(start, closeIdx);
 }
 
 export type { ProcessedLogo };
@@ -37,7 +133,11 @@ export const DEFAULT_FAVICON_TEMPLATE: string =
 /**
  * Process custom logo file (SVG or image) or fall back to default logo.
  */
-export function processLogo(logoPath?: string, accent = '#3b82f6', warnings?: string[]): ProcessedLogo {
+export function processLogo(logoPath?: string, rawAccent = DEFAULT_ACCENT, warnings?: string[]): ProcessedLogo {
+  if (!isValidHex(rawAccent)) {
+    throw new CompileError(`Invalid accent color "${rawAccent}".`);
+  }
+  const accent = formatHexWithHash(rawAccent);
   const darkAccent = darkenHex(accent);
 
   if (!logoPath || !fs.existsSync(logoPath)) {
@@ -85,8 +185,7 @@ export function processLogo(logoPath?: string, accent = '#3b82f6', warnings?: st
     }
 
     // Extract inner content of the SVG tag, sanitize, and flatten whitespace/newlines
-    const innerContentMatch = rawSvg.match(/<svg[^>]*>([\s\S]*?)<\/svg>/i);
-    const innerContent = sanitizeSvgContent(innerContentMatch ? innerContentMatch[1] : rawSvg)
+    const innerContent = sanitizeSvgContent(extractSvgInner(rawSvg))
       .replace(/\r?\n|\r/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -200,42 +299,4 @@ export function processLogo(logoPath?: string, accent = '#3b82f6', warnings?: st
     faviconTemplate: dataUri,
     faviconHref: dataUri,
   };
-}
-
-/**
- * Auto-detect a single logo SVG in cwd or inputDir when `-L` is passed without an argument.
- */
-export function resolveCliLogoPath(
-  logoOpt: string | boolean | undefined,
-  inputDir: string
-): { logoPath?: string; error?: string } {
-  if (typeof logoOpt === 'string') {
-    return { logoPath: path.resolve(process.cwd(), logoOpt) };
-  }
-  if (logoOpt === true) {
-    const findSingleSvg = (dir: string): string | null => {
-      try {
-        const files = fs.readdirSync(dir).filter(f => f.toLowerCase().endsWith('.svg'));
-        if (files.length === 1) return path.join(dir, files[0]);
-      } catch {
-        // ignore
-      }
-      return null;
-    };
-    const cwdSvg = findSingleSvg(process.cwd());
-    const inputDirSvg = findSingleSvg(inputDir);
-    if (cwdSvg) return { logoPath: cwdSvg };
-    if (inputDirSvg) return { logoPath: inputDirSvg };
-
-    try {
-      const cwdSvgs = fs.readdirSync(process.cwd()).filter(f => f.toLowerCase().endsWith('.svg'));
-      if (cwdSvgs.length > 1) {
-        return { error: 'Multiple .svg files found in working directory. Please specify path: -L <path>' };
-      }
-    } catch {
-      // ignore
-    }
-    return { error: '-L flag passed with no argument, but no .svg file was found in working directory or input directory.' };
-  }
-  return {};
 }

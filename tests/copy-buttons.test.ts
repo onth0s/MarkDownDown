@@ -1,17 +1,18 @@
-import { wrapCodeBlocksWithCopyButtons, validateNoNestedCodeWraps } from '../src/pipeline/copy-buttons.js';
+import { createMarkdownParser } from '../src/parser/markdown.js';
+import { buildGraphicChrome } from '../src/renderer/blocks/chrome.js';
 
-describe('wrapCodeBlocksWithCopyButtons & validation', () => {
+describe('directWrapRender & buildGraphicChrome', () => {
+  const md = createMarkdownParser();
+
   test('wraps plain pre/code block with .code-wrap and copy button', () => {
-    const input = '<pre><code class="language-js">console.log("hi");</code></pre>';
-    const output = wrapCodeBlocksWithCopyButtons(input);
+    const output = md.render('```js\nconsole.log("hi");\n```', { directWrapRender: true });
     expect(output).toContain('<div class="code-wrap">');
     expect(output).toContain('<button class="copy-btn"');
-    expect(output).toContain(input);
+    expect(output).toContain('language-js');
   });
 
   test('adds copy button and download actions to diagram/table wrapper', () => {
-    const input = '<div class="code-wrap diagram" data-title="My Diagram"><pre><code class="language-diagram">A --> B</code></pre><div class="diagram-render"></div></div>';
-    const output = wrapCodeBlocksWithCopyButtons(input);
+    const output = md.render('```diagram\nTITLE: My Diagram\nA --> B\n```', { directWrapRender: true });
     expect(output).toContain('class="code-title-bar"');
     expect(output).toContain('My Diagram');
     expect(output).toContain('class="download-btn"');
@@ -20,18 +21,20 @@ describe('wrapCodeBlocksWithCopyButtons & validation', () => {
   });
 
   test('does not add copy button to .code-wrap.mirror blocks', () => {
-    const input = '<div class="code-wrap mirror" data-kind="qa"><div class="mirror-block"></div></div>';
-    const output = wrapCodeBlocksWithCopyButtons(input);
+    const output = md.render('```mirror qa\nQ: What is this?\nA: A test.\n```', { directWrapRender: true });
+    expect(output).toContain('class="code-wrap mirror"');
     expect(output).not.toContain('class="copy-btn"');
   });
 
-  test('validateNoNestedCodeWraps throws on illegally nested .code-wrap elements', () => {
-    const invalidHtml = '<div class="code-wrap"><div class="code-wrap"><pre><code>test</code></pre></div></div>';
-    expect(() => validateNoNestedCodeWraps(invalidHtml)).toThrow('illegally nested .code-wrap');
-  });
+  test('buildGraphicChrome emits title bar when title is provided and inline copy button otherwise', () => {
+    const withTitle = buildGraphicChrome('Chart', true);
+    expect(withTitle).toContain('class="code-title-bar"');
+    expect(withTitle).toContain('class="copy-btn in-title-bar"');
+    expect(withTitle).toContain('class="view-toggle-btn"');
 
-  test('validateNoNestedCodeWraps passes on valid non-nested structure', () => {
-    const validHtml = '<div class="code-wrap"><pre><code>test 1</code></pre></div><div class="code-wrap"><pre><code>test 2</code></pre></div>';
-    expect(() => validateNoNestedCodeWraps(validHtml)).not.toThrow();
+    const withoutTitle = buildGraphicChrome('', false);
+    expect(withoutTitle).not.toContain('class="code-title-bar"');
+    expect(withoutTitle).toContain('class="copy-btn"');
+    expect(withoutTitle).not.toContain('class="view-toggle-btn"');
   });
 });

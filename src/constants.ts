@@ -28,12 +28,6 @@ export const DIAGRAM = {
   ARC_RADIUS: 34,
   /** Extra drop below the lowest rank for a return arc that has to route under. */
   RETURN_DROP: 30,
-  /**
-   * Perpendicular bow of a non-collinear edge, as a fraction of its span.
-   * A control offset of zero would emit a cubic whose control points sit on the
-   * chord, which renders as a straight line while still being a curve.
-   */
-  CURVE_BOW: 0.16,
 
   /** Node collisions are not counted within this distance of an edge endpoint:
    *  an edge is supposed to touch the node it leaves and the node it enters. */
@@ -55,12 +49,24 @@ export const DIAGRAM = {
   /** Samples per cubic when measuring a route's true extent. */
   CURVE_SAMPLES: 24,
 
-  /**
-   * Fraction of a drawing's natural width below which it is no longer scaled
+  /** Fraction of a drawing's natural width below which it is no longer scaled
    * down; past that the container scrolls instead of shrinking the text further.
    */
   MIN_SCALE: 0.6,
+
+  /** Compound subgraph layout constants. */
+  SUBGRAPH_HEADER_H: 28,
+  SUBGRAPH_PAD: 16,
+  SUBGRAPH_ROOT_PAD: 40,
+  SUBGRAPH_TITLE_SIZE: 12,
+  SUBGRAPH_TITLE_PAD: 12,
+  SUBGRAPH_MIN_W: 120,
+  SUBGRAPH_MIN_H: 60,
 } as const;
+
+/** Font ascent/descent ratios used for SVG text line box estimation. */
+export const CAP_RATIO = 0.72;
+export const DESC_RATIO = 0.21;
 
 /** Table DSL rendering constants. */
 export const TABLE = {

@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { createMarkdownParser } from '../src/parser/markdown.js';
 import { parseFrontmatter } from '../src/parser/frontmatter.js';
-import { wrapCodeBlocksWithCopyButtons } from '../src/pipeline/copy-buttons.js';
 import { processLogo } from '../src/renderer/logo.js';
 import { buildJs } from '../src/renderer/js.js';
+import { assembleHtml } from '../src/renderer/template.js';
+import { build } from '../src/compile.js';
 
 describe('Phase 1 security & critical regressions', () => {
   test('escapes unresolved wikilinks instead of emitting raw HTML', () => {
@@ -45,12 +46,11 @@ describe('Phase 1 security & critical regressions', () => {
     }
   });
 
-  test('copy-buttons does not treat mirror blocks mentioning "diagram" as graphic blocks', () => {
-    const html =
-      '<div class="code-wrap mirror" data-title="Diagram meaning" data-raw="Q: diagram table">' +
-      '<pre><code class="language-mirror">Q: diagram</code></pre>' +
-      '<div class="mirror-render"></div></div>';
-    const out = wrapCodeBlocksWithCopyButtons(html);
+  test('mirror fences mentioning "diagram" are not rendered with graphic copy/download buttons', () => {
+    const md = createMarkdownParser();
+    const out = md.render('```mirror qa\nTITLE: Diagram meaning\nQ: What is diagram table?\nA: A block.\n```', {
+      directWrapRender: true,
+    });
     expect(out).not.toContain('download-btn');
     expect(out).not.toContain('view-toggle-btn');
     expect(out).not.toContain('class="copy-btn"');
@@ -80,5 +80,78 @@ describe('Phase 1 security & critical regressions', () => {
     });
     expect(js).not.toContain('</script><script>');
     expect(js).toContain('\\u003c/script>');
+  });
+
+  test('buildJs replaces all __THEME__, __FAVICON__, and __ACCENT__ tokens', () => {
+    const js = buildJs({
+      accent: '#10b981',
+      theme: 'light',
+      faviconTemplate: '<svg></svg>',
+    });
+    expect(js).not.toMatch(/__(?:THEME|FAVICON|ACCENT|ROUTES)__/);
+    expect(js).toContain('"light"');
+    expect(js).toContain('"#10b981"');
+  });
+
+  test('assembleHtml prevents sequential template injection and </script> breakout', () => {
+    const html = assembleHtml({
+      title: 'Test {{js}}',
+      metaDescription: 'desc',
+      css: 'body{}',
+      js: 'console.log(1);',
+      body: '<p>Literal {{js}} and {{css}} and MDD_SKELETON_PAYLOAD_TOKEN</p>',
+      outputMode: 'single',
+      customCss: '/* </style><script>alert(1)</script> */',
+      customJs: 'const s = "</script><script>alert(1)</script>";',
+      minify: false,
+    });
+    expect(html).toContain('<p>Literal {{js}} and {{css}} and MDD_SKELETON_PAYLOAD_TOKEN</p>');
+    expect(html).not.toContain('</style><script>alert(1)');
+    expect(html).not.toContain('"</script><script>');
+  });
+
+  test('sanitizes SVG logos against style, SMIL, use, slash-separated handlers, and entity hrefs', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdpp-logo-xss-'));
+    try {
+      const svgPath = path.join(tmpDir, 'evil.svg');
+      fs.writeFileSync(
+        svgPath,
+        '<svg viewBox="0 0 100 100"><style>*{background:red}</style><svg/onload="alert(1)"><animate attributeName="href" to="javascript:alert(1)"/><use href="&#106;avascript:alert(1)"/><rect width="10" height="10" fill="#3b82f6"/></svg></svg>',
+      );
+      const res = processLogo(svgPath, '#ef4444');
+      expect(res.navbarLogo).not.toContain('<style');
+      expect(res.navbarLogo).not.toContain('<animate');
+      expect(res.navbarLogo).not.toContain('<use');
+      expect(res.navbarLogo).not.toContain('onload');
+      expect(res.navbarLogo).not.toContain('javascript:');
+      expect(res.navbarLogo).toContain('<rect');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  test('malformed mirror block produces a warning instead of crashing compilation', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdpp-mirror-err-'));
+    try {
+      const inputPath = path.join(tmpDir, 'bad-mirror.mdd');
+      const md = '# Intro\n\n```mirror probe\nTARGET: Intro\nPROBE: Missing aligned option\n[ ] Only unaligned\n```\n';
+      fs.writeFileSync(inputPath, md, 'utf8');
+      const res = build({
+        inputFile: inputPath,
+        outputPath: path.join(tmpDir, 'out.html'),
+        outputMode: 'single',
+        assetsDir: tmpDir,
+        title: 'Bad Mirror',
+        accent: '#3b82f6',
+        noDiagrams: false,
+        noTables: false,
+        verbose: false,
+        minify: false,
+      });
+      expect(res.warnings.some((w) => /mirror render failed/i.test(w))).toBe(true);
+      expect(res.html).not.toContain('class="mirror-anchor-dot"');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

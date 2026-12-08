@@ -1,3 +1,5 @@
+import { hexToRgb, darkenHex, getContrastFg, hexToHsl, hslToHex } from '../../src/util/color.ts';
+
 // ── Core DOM, Navigation Stack & State ──────────────────────────────────────
 export const root = document.documentElement;
 export const body = document.body;
@@ -44,6 +46,16 @@ export function safeDecode(s) {
 
 export function prefersReducedMotion() {
   return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+export function scrollBehavior() {
+  return prefersReducedMotion() ? 'auto' : 'smooth';
+}
+
+export function setNavOpen(open) {
+  body.classList.toggle('nav-open', Boolean(open));
+  const btn = document.getElementById('navBtn');
+  if (btn) btn.setAttribute('aria-expanded', String(Boolean(open)));
 }
 
 export function downloadBlob(blob, filename) {
@@ -252,96 +264,28 @@ export const store = {
 
 export function onScrollEnd(callback) {
   let done = false;
+  let timer;
+  let handler = null;
   const finish = () => {
     if (done) return;
     done = true;
     clearTimeout(fallbackTimer);
+    clearTimeout(timer);
     document.removeEventListener('scrollend', finish);
+    if (handler) document.removeEventListener('scroll', handler);
     callback();
   };
   const fallbackTimer = setTimeout(finish, 700);
   if ('onscrollend' in window) {
     document.addEventListener('scrollend', finish, { once: true });
   } else {
-    let timer;
-    const handler = () => {
+    handler = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        document.removeEventListener('scroll', handler);
-        finish();
-      }, 100);
+      timer = setTimeout(finish, 100);
     };
     document.addEventListener('scroll', handler, { passive: true });
     handler();
   }
-}
-
-function hexToRgb(hex) {
-  let n = hex.replace('#', '');
-  if (n.length === 3) n = n.split('').map(c => c + c).join('');
-  const v = parseInt(n, 16);
-  return `${(v >> 16) & 255},${(v >> 8) & 255},${v & 255}`;
-}
-
-function darkenAccent(hex) {
-  let n = hex.replace('#', '');
-  if (n.length === 3) n = n.split('').map(c => c + c).join('');
-  const v = parseInt(n, 16);
-  const r = Math.round(((v >> 16) & 255) * 0.5);
-  const g = Math.round(((v >> 8) & 255) * 0.5);
-  const b = Math.round((v & 255) * 0.5);
-  return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
-}
-
-function rgbToHsl(r, g, b) {
-  const rNorm = r / 255, gNorm = g / 255, bNorm = b / 255;
-  const max = Math.max(rNorm, gNorm, bNorm), min = Math.min(rNorm, gNorm, bNorm);
-  let h = 0, s = 0, l = (max + min) / 2;
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case rNorm: h = (gNorm - bNorm) / d + (gNorm < bNorm ? 6 : 0); break;
-      case gNorm: h = (bNorm - rNorm) / d + 2; break;
-      case bNorm: h = (rNorm - gNorm) / d + 4; break;
-    }
-    h /= 6;
-  }
-  return [Math.round(h * 360), Math.round(s * 100), Math.round(l * 100)];
-}
-
-function hslToRgb(h, s, l) {
-  const hNorm = h / 360, sNorm = s / 100, lNorm = l / 100;
-  if (sNorm === 0) {
-    const v = Math.round(lNorm * 255);
-    return [v, v, v];
-  }
-  const hue2rgb = (p, q, t) => {
-    if (t < 0) t += 1;
-    if (t > 1) t -= 1;
-    if (t < 1 / 6) return p + (q - p) * 6 * t;
-    if (t < 1 / 2) return q;
-    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-    return p;
-  };
-  const q = lNorm < 0.5 ? lNorm * (1 + sNorm) : lNorm + sNorm - lNorm * sNorm;
-  const p = 2 * lNorm - q;
-  return [
-    Math.round(hue2rgb(p, q, hNorm + 1 / 3) * 255),
-    Math.round(hue2rgb(p, q, hNorm) * 255),
-    Math.round(hue2rgb(p, q, hNorm - 1 / 3) * 255)
-  ];
-}
-
-function hexToHsl(hex) {
-  let n = hex.replace('#', '');
-  if (n.length === 3) n = n.split('').map(c => c + c).join('');
-  return rgbToHsl(parseInt(n.slice(0, 2), 16), parseInt(n.slice(2, 4), 16), parseInt(n.slice(4, 6), 16));
-}
-
-function hslToHex(h, s, l) {
-  const [r, g, b] = hslToRgb(h, s, l);
-  return '#' + [r, g, b].map(c => c.toString(16).padStart(2, '0')).join('');
 }
 
 // Lightness window in which a colour keeps its own tone. Outside it a colour is
@@ -368,9 +312,9 @@ function resolveLogoLightness(l, targetL, tones) {
   return l >= LOGO_MID_HI ? LOGO_KNOCKOUT_L : LOGO_SHADOW_L;
 }
 
-const docAccent = '__ACCENT__';
-const docTheme = '__THEME__';
-const faviconTmpl = '__FAVICON__';
+const docAccent = __ACCENT__;
+const docTheme = __THEME__;
+const faviconTmpl = __FAVICON__;
 
 export function setAccent(hex, isInitial = false) {
   if (typeof hex !== 'string') return;
@@ -382,16 +326,14 @@ export function setAccent(hex, isInitial = false) {
   hex = cleanHex.toLowerCase();
   root.style.setProperty('--accent', hex);
   root.style.setProperty('--accent-rgb', hexToRgb(hex));
-  const rgb = hexToRgb(hex).split(',').map(Number);
-  const y = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-  root.style.setProperty('--accent-fg', y > 170 ? '#172033' : '#ffffff');
+  const fg = getContrastFg(hex);
+  root.style.setProperty('--accent-fg', fg);
   root.style.setProperty('--accent-tint-dark', `color-mix(in srgb, __BASE_DARK_BG__ __DARK_BG_MIX__, ${hex} __DARK_BG_TINT__)`);
   root.style.setProperty('--accent-surface-dark', `color-mix(in srgb, __BASE_DARK_SURFACE__ __DARK_SURF_MIX__, ${hex} __DARK_SURF_TINT__)`);
   root.style.setProperty('--accent-tint-light', `color-mix(in srgb, __BASE_LIGHT_BG__ __LIGHT_BG_MIX__, ${hex} __LIGHT_BG_TINT__)`);
   root.style.setProperty('--accent-surface-light', `color-mix(in srgb, __BASE_LIGHT_SURFACE__ __LIGHT_SURF_MIX__, ${hex} __LIGHT_SURF_TINT__)`);
-  
-  const dark = darkenAccent(hex);
-  const fg = y > 170 ? '#172033' : '#ffffff';
+
+  const dark = darkenHex(hex);
   const [targetH, targetS, targetL] = hexToHsl(hex);
   
   const favicon = document.getElementById('dynamicFavicon');
@@ -453,7 +395,9 @@ export function setAccent(hex, isInitial = false) {
       if (!img.dataset.origSvg) {
         if (src.startsWith('data:image/svg+xml;base64,')) {
           try {
-            img.dataset.origSvg = atob(src.slice(26));
+            const bin = atob(src.slice(26));
+            const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+            img.dataset.origSvg = new TextDecoder().decode(bytes);
           } catch (_) {}
         } else if (src.startsWith('data:image/svg+xml,')) {
           img.dataset.origSvg = safeDecode(src.slice(19));
@@ -474,13 +418,17 @@ export function setAccent(hex, isInitial = false) {
   }
   const picker = document.getElementById('colorPicker');
   if (picker) picker.value = hex;
-  document.querySelectorAll('.swatch').forEach(s =>
-    s.classList.toggle('active', s.dataset.color.toLowerCase() === hex.toLowerCase())
-  );
+  document.querySelectorAll('.swatch').forEach(s => {
+    const isMatch = s.dataset.color.toLowerCase() === hex.toLowerCase();
+    s.classList.toggle('active', isMatch);
+    s.setAttribute('aria-pressed', String(isMatch));
+  });
 }
 
 export function setTheme(theme, isInitial = false) {
   root.dataset.theme = theme === 'light' ? 'light' : 'dark';
+  const themeBtn = document.getElementById('themeBtn');
+  if (themeBtn) themeBtn.setAttribute('aria-pressed', String(root.dataset.theme === 'light'));
   if (!isInitial) {
     store.set('mdd-theme', root.dataset.theme);
   }
@@ -496,8 +444,10 @@ export function setMode(mode, isInitial = false) {
     const isRead = validMode === 'read';
     readBtn.classList.toggle('active', isRead);
     readBtn.setAttribute('aria-checked', String(isRead));
+    readBtn.setAttribute('tabindex', isRead ? '0' : '-1');
     mirrorBtn.classList.toggle('active', !isRead);
     mirrorBtn.setAttribute('aria-checked', String(!isRead));
+    mirrorBtn.setAttribute('tabindex', isRead ? '-1' : '0');
   }
   if (validMode === 'read') {
     document.querySelectorAll('.mirror-block.is-peek-open').forEach(b => b.classList.remove('is-peek-open'));

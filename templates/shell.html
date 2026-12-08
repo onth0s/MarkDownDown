@@ -35,7 +35,7 @@
       <button type="button" role="radio" class="mode-btn" id="modeMirrorBtn" data-mode="mirror" aria-checked="false" title="Mirror Mode (Semantic audit, Q&A, and author probes)">Mirror<span class="mirror-count-badge" id="mirrorGlobalCount" hidden>0</span></button>
     </div>
     <div class="toolbar-divider" aria-hidden="true"></div>
-    <button class="tool-btn icon-only" id="themeBtn" title="Toggle light/dark" aria-label="Toggle light/dark">
+    <button class="tool-btn icon-only" id="themeBtn" type="button" title="Toggle light/dark" aria-label="Toggle light/dark" aria-pressed="false">
       <svg class="icon-theme" width="18" height="18" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
         <path class="theme-sun-ring" d="M492.97 227.868C518.413 226.417 544.161 227.633 569.127 232.959C598.958 238.987 627.643 249.902 654.079 264.956C685.52 282.921 713.24 307.002 735.761 335.335C758.963 364.453 776.17 398.448 786.461 434.202C796.425 469.062 799.646 505.904 795.804 541.948C788.916 608.557 757.913 672.233 709.215 718.271C661.557 764.246 597.094 792.669 530.988 796.695C513.452 798.201 495.459 797.32 477.993 795.28C443.194 791.241 409.081 780.218 378.164 763.807C320.799 733.352 274.453 682.813 249.557 622.778C224.617 564.17 220.484 497.243 237.615 435.933C247.854 399.387 265.344 364.682 289.042 335.008C316.041 301.265 350.222 273.554 389.374 255.111C421.731 239.617 457.164 230.215 492.97 227.868ZM738.891 504.997C738.094 464.415 725.079 423.952 703.32 389.776C680.379 354.084 647.479 324.967 609.006 306.997C584.844 295.724 558.605 288.413 532.004 286.275C484.926 281.975 436.863 293.113 396.237 317.215C363.761 336.542 336.121 364.328 316.874 396.844C305.748 415.859 297.313 436.486 291.984 457.864C281.084 502.007 283.718 549.354 299.843 591.898C318.254 641.569 354.694 684.121 400.908 709.999C421.487 721.556 443.875 729.971 467.009 734.682C496.957 740.73 528.019 740.729 557.953 734.59C602.789 725.348 644.658 702.437 676.127 669.124C712.194 631.925 734.547 581.626 738.481 530.004C738.828 521.62 739.778 513.398 738.891 504.997Z" fill="currentColor"/>
         <path class="theme-moon" d="M473.548 321.341C396 500 524.795 635 705.86 533.216C704.345 550.798 699.629 568.249 693.19 584.651C682.886 610.595 666.771 634.311 646.505 653.502C613.82 684.876 569.977 703.878 524.795 706.715C513.69 707.887 502.954 707.188 491.896 706.054C472.341 703.965 453.166 698.973 435.101 691.192C393.963 673.615 359.581 641.376 339.118 601.623C321.869 568.173 314.404 529.434 318.525 492.004C323.446 443.143 347.641 396.864 384.879 364.872C410.081 342.997 440.852 327.975 473.548 321.341Z" fill="currentColor"/>
@@ -80,12 +80,12 @@
     </label>
   </div>
   <div class="swatches" id="swatches">
-    <button class="swatch" data-color="#3b82f6" style="background:#3b82f6" aria-label="Blue"></button>
-    <button class="swatch" data-color="#8b5cf6" style="background:#8b5cf6" aria-label="Violet"></button>
-    <button class="swatch" data-color="#06b6d4" style="background:#06b6d4" aria-label="Cyan"></button>
-    <button class="swatch" data-color="#10b981" style="background:#10b981" aria-label="Green"></button>
-    <button class="swatch" data-color="#f59e0b" style="background:#f59e0b" aria-label="Amber"></button>
-    <button class="swatch" data-color="#f43f5e" style="background:#f43f5e" aria-label="Rose"></button>
+    <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6" aria-label="Blue" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-color="#8b5cf6" style="background:#8b5cf6" aria-label="Violet" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-color="#06b6d4" style="background:#06b6d4" aria-label="Cyan" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-color="#10b981" style="background:#10b981" aria-label="Green" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-color="#f59e0b" style="background:#f59e0b" aria-label="Amber" aria-pressed="false"></button>
+    <button type="button" class="swatch" data-color="#f43f5e" style="background:#f43f5e" aria-label="Rose" aria-pressed="false"></button>
   </div>
   <div class="setting-row sidebar-setting-row">
     <span>Sidebar position</span>
@@ -166,7 +166,7 @@
   <aside class="sidebar" id="sidebar">
     <ul class="toc" id="toc"></ul>
   </aside>
-  <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" title="Drag to resize, double-click to reset" tabindex="0"></div>
+  <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin="160" aria-valuemax="650" aria-valuenow="280" title="Drag to resize, double-click to reset" tabindex="0"></div>
   <main class="main">
     <article class="article" id="article">
       {{hero}}
@@ -177,11 +177,11 @@
 </div>
 
 <div class="nav-history-bar" id="navHistoryBar" hidden>
-  <button class="nav-clear-btn" id="navClearBtn" aria-label="Clear navigation history" title="Clear history">×</button>
-  <button class="nav-history-btn back" id="navBackBtn" aria-label="Go back" title="Go back (Alt+Left)">
+  <button type="button" class="nav-clear-btn" id="navClearBtn" aria-label="Clear navigation history" title="Clear history">×</button>
+  <button type="button" class="nav-history-btn back" id="navBackBtn" aria-label="Go back" title="Go back (Alt+Left)">
     <span class="nav-arrow">←</span> <span class="nav-label" id="navBackLabel">Back</span>
   </button>
-  <button class="nav-history-btn forward" id="navForwardBtn" aria-label="Go forward" title="Go forward (Alt+Right)" hidden>
+  <button type="button" class="nav-history-btn forward" id="navForwardBtn" aria-label="Go forward" title="Go forward (Alt+Right)" hidden>
     <span class="nav-label" id="navForwardLabel">Forward</span> <span class="nav-arrow">→</span>
   </button>
 </div>
@@ -192,7 +192,7 @@
   </svg>
 </button>
 
-<button class="backtop" id="backtop" aria-label="Back to top">↑</button>
+<button type="button" class="backtop" id="backtop" aria-label="Back to top">↑</button>
 
 <script type="application/json" id="mdd-skeleton">MDD_SKELETON_PAYLOAD_TOKEN</script>
 <!-- SPLIT_SCRIPT_SRC -->

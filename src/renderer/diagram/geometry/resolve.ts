@@ -1,9 +1,10 @@
 import { DIAGRAM as C } from '../../../constants.js';
 import { measureText } from '../../text-metrics.js';
-import type { Box, EdgeRoute, Point } from '../../svg-helpers.js';
-import { routeBox, unionBox } from '../../svg-helpers.js';
+import type { Box, Point } from '../../svg-helpers.js';
+import { unionBox } from '../../svg-helpers.js';
+import { routeBox, type EdgeRoute } from './route-primitives.js';
 import type { DiagramModel } from '../types.js';
-import type { Orientation, PlacedNode, PlacedEdge, PlacedSubgraph, DiagramGeometry } from './types.js';
+import type { Orientation, PlacedEdge, PlacedSubgraph, DiagramGeometry, Obstacle } from './types.js';
 import { rhombusHalfWidth, edgeNodeCollisions, polylinesCross } from './collisions.js';
 import { placeNodes, placeSubgraphs, graphBounds, isObstacleForEdge } from './place.js';
 import { buildPortMaps, chooseReturnSide, spreadPort } from './ports.js';
@@ -20,42 +21,29 @@ export function resolveGeometry(model: DiagramModel, orientation: Orientation): 
     ...nodes.map(p => [p.node.id, p] as const),
     ...subgraphNodes.map(p => [p.node.id, p] as const),
   ]);
-  const bounds = graphBounds(nodes);
+  const bounds = graphBounds([...nodes, ...subgraphNodes]);
   const ports = buildPortMaps(model, nodes, orientation);
   const warnings: string[] = [];
 
   const isLR = orientation === 'LR';
-  const subgraphTitleObstacles: PlacedNode[] = [];
+  const subgraphTitleObstacles: Array<{ id: string; sgId: string; box: Box }> = [];
   if (model.subgraphs) {
     for (const sg of model.subgraphs.values()) {
       const sgX = isLR ? (sg.lrX ?? sg.x) : sg.x;
       const sgY = isLR ? (sg.lrY ?? sg.y) : sg.y;
       const sgW = isLR ? (sg.lrW ?? sg.w) : sg.w;
-      const headerH = sg.headerH || 28;
-      const titleW = measureText(sg.label, 12, { bold: true });
+      const headerH = sg.headerH || C.SUBGRAPH_HEADER_H;
+      const titleW = measureText(sg.label, C.SUBGRAPH_TITLE_SIZE, { bold: true });
       const titleBox: Box = {
         minX: sgX,
         minY: sgY,
-        maxX: Math.min(sgX + sgW, sgX + 12 + titleW + 12),
+        maxX: Math.min(sgX + sgW, sgX + C.SUBGRAPH_TITLE_PAD + titleW + C.SUBGRAPH_TITLE_PAD),
         maxY: sgY + headerH,
       };
       subgraphTitleObstacles.push({
-        node: {
-          id: `__subgraph_title_${sg.id}`,
-          label: sg.label,
-          subtitle: '',
-          shape: 'rect',
-          order: 0,
-          w: titleBox.maxX - titleBox.minX,
-          h: titleBox.maxY - titleBox.minY,
-          labelOrd: -1,
-          titleLines: [],
-          subLines: [],
-        },
-        cx: (titleBox.minX + titleBox.maxX) / 2,
-        cy: (titleBox.minY + titleBox.maxY) / 2,
+        id: `${sg.id} (title)`,
+        sgId: sg.id,
         box: titleBox,
-        isSubgraph: true,
       });
     }
   }
@@ -87,38 +75,45 @@ export function resolveGeometry(model: DiagramModel, orientation: Orientation): 
 
       let start: Point;
       let end: Point;
+      const fromW = from.box.maxX - from.box.minX;
+      const fromH = from.box.maxY - from.box.minY;
+      const toW = to.box.maxX - to.box.minX;
+      const toH = to.box.maxY - to.box.minY;
       if (orientation === 'TB') {
+        const reversed = to.cy < from.cy;
         const sx = from.node.shape === 'diamond'
           ? from.cx
-          : spreadPort(from.cx, outIdx, outTotal, from.node.w, C.PORT_SPREAD_RATIO);
+          : spreadPort(from.cx, outIdx, outTotal, fromW, C.PORT_SPREAD_RATIO);
         const ex = to.node.shape === 'diamond'
           ? to.cx
-          : spreadPort(to.cx, inIdx, inTotal, to.node.w, C.PORT_SPREAD_RATIO);
-        start = { x: sx, y: from.cy + from.node.h / 2 };
-        end = { x: ex, y: to.cy - to.node.h / 2 };
+          : spreadPort(to.cx, inIdx, inTotal, toW, C.PORT_SPREAD_RATIO);
+        start = { x: sx, y: reversed ? from.cy - fromH / 2 : from.cy + fromH / 2 };
+        end = { x: ex, y: reversed ? to.cy + toH / 2 : to.cy - toH / 2 };
       } else {
+        const reversed = to.cx < from.cx;
         const sy = from.node.shape === 'diamond'
           ? from.cy
-          : spreadPort(from.cy, outIdx, outTotal, from.node.h, C.PORT_SPREAD_RATIO);
+          : spreadPort(from.cy, outIdx, outTotal, fromH, C.PORT_SPREAD_RATIO);
         const ey = to.node.shape === 'diamond'
           ? to.cy
-          : spreadPort(to.cy, inIdx, inTotal, to.node.h, C.PORT_SPREAD_RATIO);
-        start = { x: from.cx + from.node.w / 2, y: sy };
-        end = { x: to.cx - to.node.w / 2, y: ey };
+          : spreadPort(to.cy, inIdx, inTotal, toH, C.PORT_SPREAD_RATIO);
+        start = { x: reversed ? from.cx - fromW / 2 : from.cx + fromW / 2, y: sy };
+        end = { x: reversed ? to.cx + toW / 2 : to.cx - toW / 2, y: ey };
       }
 
       route = routeForward(start, end, orientation);
 
-      const others = [
+      const others: Obstacle[] = [
         ...nodes.filter(n => isObstacleForEdge(n, edge.from, edge.to, model)),
         ...subgraphNodes.filter(n => isObstacleForEdge(n, edge.from, edge.to, model)),
         ...subgraphTitleObstacles.filter(
-          t => t.node.id !== `__subgraph_title_${edge.from}` && t.node.id !== `__subgraph_title_${edge.to}`
+          t => t.sgId !== edge.from && t.sgId !== edge.to,
         ),
       ];
       const hits = edgeNodeCollisions(route, others);
       if (hits.length) {
-        const obstacles = others.filter(n => hits.some(h => h.nodeId === n.node.id));
+        const obsId = (o: Obstacle) => ('node' in o ? o.node.id : o.id);
+        const obstacles = others.filter(n => hits.some(h => h.nodeId === obsId(n)));
         const detour = routeAround(start, end, obstacles, orientation, others, placed);
         if (detour) {
           route = detour;
@@ -130,7 +125,7 @@ export function resolveGeometry(model: DiagramModel, orientation: Orientation): 
       }
     }
 
-    const label = edge.label ? placeLabel(route, edge.label, nodes) : undefined;
+    const label = edge.label ? placeLabel(route, edge.label, [...nodes, ...subgraphTitleObstacles]) : undefined;
     placed.push({ edge, route, label });
   }
 
@@ -165,10 +160,12 @@ export function resolveGeometry(model: DiagramModel, orientation: Orientation): 
     }
   }
 
-  const placedSubgraphs: PlacedSubgraph[] = subgraphNodes.map(p => ({
-    subgraph: model.subgraphs.get(p.node.id)!,
-    box: p.box,
-  }));
+  const placedSubgraphs: PlacedSubgraph[] = subgraphNodes
+    .map(p => {
+      const sg = model.subgraphs.get(p.node.id);
+      return sg ? { subgraph: sg, box: p.box } : null;
+    })
+    .filter((s): s is PlacedSubgraph => s !== null);
 
   let ink: Box | undefined;
   for (const p of nodes) ink = unionBox(ink, p.box);

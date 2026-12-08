@@ -8,9 +8,9 @@ import type { Options } from 'markdown-it';
 import { parseTitleDirective } from '../util/fence.js';
 import { escHtml } from '../util/escape.js';
 import type { MarkdownRenderEnv } from '../types.js';
-import { renderDiagramCodeWrap } from '../pipeline/inject-diagrams.js';
-import { renderTableCodeWrap } from '../pipeline/inject-tables.js';
-import { renderMirrorCodeWrap } from '../pipeline/inject-mirror.js';
+import { renderDiagramCodeWrap } from '../renderer/blocks/diagram-block.js';
+import { renderTableCodeWrap } from '../renderer/blocks/table-block.js';
+import { renderMirrorCodeWrap } from '../renderer/blocks/mirror-block.js';
 
 export interface FenceBlock {
   kind: string;
@@ -93,23 +93,29 @@ export function customFencesPlugin(md: MarkdownIt, blocks: FenceBlock[] = DEFAUL
         });
         if (rendered) return rendered + '\n';
       } else if (matchedBlock.kind === 'mirror') {
-        const seenIds = renderEnv.mirrorSeenIds ?? new Map<string, number>();
-        const anchorMap = renderEnv.mirrorAnchorMap ?? new Map<string, { mirrorId: string; title: string }>();
-        const stats = renderEnv.mirrorStats ?? { blocks: 0, items: 0, probes: 0 };
-        const rendered = renderMirrorCodeWrap({
-          rawCode: body,
-          titleAttr: title,
-          subkindAttr: validSubkind,
-          safeRawAttr: safeRaw,
-          docTitle,
-          docHeadings: renderEnv.docHeadings ?? [],
-          warnings,
-          seenIds,
-          anchorMap,
-          stats,
-          renderInline: (text: string) => md.renderInline(text, renderEnv),
-        });
-        if (rendered) return rendered + '\n';
+        const preParsed = renderEnv.mirrorPreParsed?.get(token);
+        if (renderEnv.mirrorPreParsed && !preParsed) {
+          // Pre-parse failed or block was empty; fall through to fallback
+        } else {
+          const seenIds = renderEnv.mirrorSeenIds ?? new Map<string, number>();
+          const anchorMap = renderEnv.mirrorAnchorMap ?? new Map<string, { mirrorId: string; title: string }>();
+          const stats = renderEnv.mirrorStats ?? { blocks: 0, items: 0, probes: 0 };
+          const rendered = renderMirrorCodeWrap({
+            rawCode: body,
+            titleAttr: title,
+            subkindAttr: validSubkind,
+            safeRawAttr: safeRaw,
+            docTitle,
+            docHeadings: renderEnv.docHeadings ?? [],
+            warnings,
+            seenIds,
+            anchorMap,
+            stats,
+            renderInline: (text: string) => md.renderInline(text, renderEnv),
+            preParsed,
+          });
+          if (rendered) return rendered + '\n';
+        }
       }
 
       // Fallback for skipped/empty custom fences in directWrapRender mode
@@ -130,20 +136,4 @@ export function customFencesPlugin(md: MarkdownIt, blocks: FenceBlock[] = DEFAUL
       `</div>\n`
     );
   };
-}
-
-export function createFenceRenderer(md: MarkdownIt, block: FenceBlock): void {
-  customFencesPlugin(md, [block]);
-}
-
-export function diagramPlugin(md: MarkdownIt): void {
-  createFenceRenderer(md, { kind: 'diagram', aliases: ['dag', 'graph'], renderDivClass: 'diagram-render' });
-}
-
-export function tablePlugin(md: MarkdownIt): void {
-  createFenceRenderer(md, { kind: 'table', renderDivClass: 'table-render' });
-}
-
-export function mirrorPlugin(md: MarkdownIt): void {
-  createFenceRenderer(md, { kind: 'mirror', renderDivClass: 'mirror-render' });
 }

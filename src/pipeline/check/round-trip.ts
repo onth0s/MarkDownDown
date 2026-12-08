@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type MarkdownIt from 'markdown-it';
-import { assembleFromSkeleton, buildSkeleton, parseSkeleton, spanAt, PROSE, SKIP_RUN, type Segment, type Skeleton } from '../../renderer/skeleton/index.js';
+import { assembleFromSkeleton, buildSkeleton, parseSkeleton, spanAt, PROSE, type Skeleton } from '../../renderer/skeleton/index.js';
+import { validateSkeletonObject } from '../../renderer/skeleton/codec.js';
 import { extractFences, extractProse } from '../../renderer/html-extract.js';
 import { toErrorMessage } from '../../util/error.js';
 import { canonicalize, firstDifference } from './canonicalize.js';
@@ -35,7 +36,7 @@ export function sha256(s: string): string {
 }
 
 /** The `<script type="application/json" id="mdd-skeleton">` injector's tag. */
-export const MDD_SKELETON_RE = /<script type="application\/json" id="mdd-skeleton">([\s\S]*?)<\/script>/i;
+export const MDD_SKELETON_RE = /<script\b(?=[^>]*\bid=["']mdd-skeleton["'])(?=[^>]*\btype=["']application\/json["'])[^>]*>([\s\S]*?)<\/script>/i;
 
 /**
  * Read the embedded skeleton payload object from a compiled artifact.
@@ -44,9 +45,10 @@ export function extractEmbeddedSkeletonPayload(html: string): { name?: string; s
   const m = html.match(MDD_SKELETON_RE);
   if (!m) return null;
   try {
-    const payload = JSON.parse(m[1]) as { name?: string; skeleton?: Skeleton };
-    if (payload?.skeleton && payload.skeleton.v === 1 && Array.isArray(payload.skeleton.b)) {
-      return { name: payload.name, skeleton: payload.skeleton };
+    const payload = JSON.parse(m[1]) as { name?: string; skeleton?: unknown };
+    if (payload && typeof payload === 'object' && payload.skeleton !== undefined) {
+      const skeleton = validateSkeletonObject(payload.skeleton);
+      return { name: payload.name, skeleton };
     }
     return null;
   } catch {
@@ -65,6 +67,7 @@ export function extractEmbeddedSkeleton(html: string): Skeleton | null {
 export function checkRoundTrip(opts: CheckOptions): CheckResult {
   const { md, html, rawSource } = opts;
 
+  const sourceBytes = Buffer.byteLength(rawSource, 'utf8');
   let skeleton: Skeleton;
   try {
     skeleton = opts.skeletonText
@@ -73,7 +76,7 @@ export function checkRoundTrip(opts: CheckOptions): CheckResult {
   } catch (err) {
     return {
       ok: false, semanticEqual: false, byteEqual: false,
-      sourceHash: sha256(rawSource), rebuiltHash: '', sourceBytes: rawSource.length, rebuiltBytes: 0,
+      sourceHash: sha256(rawSource), rebuiltHash: '', sourceBytes, rebuiltBytes: 0,
       fenceCount: 0, fencesVerified: 0,
       message: `skeleton unavailable: ${toErrorMessage(err)}`,
     };
@@ -81,27 +84,20 @@ export function checkRoundTrip(opts: CheckOptions): CheckResult {
 
   const prose = extractProse(html);
   const slotCount = skeleton.b.filter(s => typeof s === 'number').length;
-  const fidelity: Segment[] = [];
   let proseOverrides = 0;
   {
     let slot = 0;
     for (const seg of skeleton.b) {
-      if (seg === PROSE) {
-        const span = spanAt(skeleton.spans, slot);
-        const run = prose[slot];
-        if (span !== undefined && run !== undefined && span !== run) {
-          fidelity.push(span, SKIP_RUN);
-          proseOverrides++;
-        } else {
-          fidelity.push(seg);
-        }
-        slot++;
-      } else {
-        fidelity.push(seg);
+      if (seg !== PROSE) continue;
+      const span = spanAt(skeleton.spans, slot);
+      const run = prose[slot];
+      if (span !== undefined && run !== undefined && span !== run) {
+        proseOverrides++;
       }
+      slot++;
     }
   }
-  const rebuilt = assembleFromSkeleton({ ...skeleton, b: fidelity }, prose);
+  const rebuilt = assembleFromSkeleton(skeleton, prose);
 
   const sourceHash = sha256(rawSource);
   const rebuiltHash = sha256(rebuilt);
@@ -118,7 +114,6 @@ export function checkRoundTrip(opts: CheckOptions): CheckResult {
 
   const diff = semanticEqual ? undefined : firstDifference(canonSrc, canonRebuilt);
 
-  const sourceBytes = Buffer.byteLength(rawSource, 'utf8');
   const rebuiltBytes = Buffer.byteLength(rebuilt, 'utf8');
   const parts: string[] = [];
   parts.push(semanticEqual ? 'SEMANTIC: PASS' : 'SEMANTIC: FAIL');

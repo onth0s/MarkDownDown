@@ -48,20 +48,21 @@ export function resolveCheckTargets(
     const rawSourceName = payload.name;
     const sourceName = rawSourceName ? path.basename(rawSourceName) : '';
 
-    const candidates: string[] = [];
+    const candidateSet = new Set<string>();
     if (sourceName) {
-      candidates.push(path.resolve(path.dirname(htmlFile), sourceName));
-      candidates.push(path.resolve(path.dirname(htmlFile), sourceName.replace(/\.mdd$/i, '.md')));
-      candidates.push(path.resolve(path.dirname(htmlFile), sourceName.replace(/\.md$/i, '.mdd')));
-      candidates.push(path.resolve(process.cwd(), sourceName));
+      candidateSet.add(path.resolve(path.dirname(htmlFile), sourceName));
+      candidateSet.add(path.resolve(path.dirname(htmlFile), sourceName.replace(/\.mdd$/i, '.md')));
+      candidateSet.add(path.resolve(path.dirname(htmlFile), sourceName.replace(/\.md$/i, '.mdd')));
+      candidateSet.add(path.resolve(process.cwd(), sourceName));
     }
-    candidates.push(path.resolve(path.dirname(htmlFile), `${stem}.mdd`));
-    candidates.push(path.resolve(process.cwd(), `${stem}.mdd`));
-    candidates.push(path.resolve(path.dirname(htmlFile), `${stem}.md`));
-    candidates.push(path.resolve(process.cwd(), `${stem}.md`));
+    candidateSet.add(path.resolve(path.dirname(htmlFile), `${stem}.mdd`));
+    candidateSet.add(path.resolve(process.cwd(), `${stem}.mdd`));
+    candidateSet.add(path.resolve(path.dirname(htmlFile), `${stem}.md`));
+    candidateSet.add(path.resolve(process.cwd(), `${stem}.md`));
 
+    const candidates = [...candidateSet];
     for (const c of candidates) {
-      if (fs.existsSync(c)) {
+      if (fs.existsSync(c) && fs.statSync(c).isFile()) {
         return { htmlFile, sourceFile: c };
       }
     }
@@ -81,7 +82,7 @@ export function resolveCheckTargets(
   candidates.push(path.resolve(inputDir, `${stem}.html`));
   candidates.push(path.resolve(process.cwd(), `${stem}.html`));
   for (const c of candidates) {
-    if (fs.existsSync(c)) {
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) {
       return { htmlFile: c, sourceFile };
     }
   }

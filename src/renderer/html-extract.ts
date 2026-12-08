@@ -1,3 +1,4 @@
+import { SKELETON } from '../constants.js';
 import { htmlDecode } from '../util/escape.js';
 /**
  * Reads prose runs back out of rendered HTML, in the order the skeleton emitted
@@ -21,7 +22,6 @@ import { htmlDecode } from '../util/escape.js';
  */
 /** Strip balanced occurrences of a specific tag matching `openRe` (handles nested same-name tags). */
 function stripBalancedElement(html: string, openRe: RegExp, tagName: string, replacement = ''): string {
-  const closeTag = `</${tagName}>`;
   const tagRe = new RegExp(`<(\\/)?${tagName}\\b[^>]*>`, 'gi');
   let out = '';
   let last = 0;
@@ -30,6 +30,12 @@ function stripBalancedElement(html: string, openRe: RegExp, tagName: string, rep
   while ((m = openRe.exec(html)) !== null) {
     if (m.index < last) continue;
     out += html.slice(last, m.index);
+    if (m[0].trimEnd().endsWith('/>')) {
+      if (replacement) out += replacement;
+      last = m.index + m[0].length;
+      openRe.lastIndex = last;
+      continue;
+    }
     tagRe.lastIndex = m.index;
     let depth = 0;
     let endIdx = -1;
@@ -41,7 +47,7 @@ function stripBalancedElement(html: string, openRe: RegExp, tagName: string, rep
           endIdx = tm.index + tm[0].length;
           break;
         }
-      } else {
+      } else if (!tm[0].trimEnd().endsWith('/>')) {
         depth++;
       }
     }
@@ -53,7 +59,6 @@ function stripBalancedElement(html: string, openRe: RegExp, tagName: string, rep
       openRe.lastIndex = endIdx;
     }
   }
-  void closeTag;
   return out + html.slice(last);
 }
 
@@ -63,20 +68,22 @@ function stripChrome(html: string): string {
   const end = html.lastIndexOf('</article>');
   if (start < 0 || end < 0) return '';
   let body = html.slice(start, end + 10);
-  body = stripBalancedElement(body, /<section\s+class="hero">/gi, 'section');
-  body = stripBalancedElement(body, /<svg\b[^>]*>/gi, 'svg');
-  body = stripBalancedElement(body, /<pre\b[^>]*>/gi, 'pre');
-  body = stripBalancedElement(body, /<aside\s+class="mirror-block"[^>]*>/gi, 'aside');
-  body = stripBalancedElement(body, /<div\s+class="alert-title">/gi, 'div');
-  body = stripBalancedElement(body, /<div\s+class="code-title-bar">/gi, 'div');
-  body = stripBalancedElement(body, /<div\s+class="code-actions">/gi, 'div');
-  body = stripBalancedElement(body, /<div\s+class="no-results"[^>]*>/gi, 'div');
-  body = stripBalancedElement(body, /<div\s+class="katex-error">/gi, 'div', '<katex/>');
-  body = stripBalancedElement(body, /<span\s+class="katex(?:-display|-error)?">/gi, 'span', '<katex/>');
-  body = stripBalancedElement(body, /<script\b[^>]*>/gi, 'script');
-  body = stripBalancedElement(body, /<style\b[^>]*>/gi, 'style');
-  body = stripBalancedElement(body, /<textarea\b[^>]*>/gi, 'textarea');
-  body = stripBalancedElement(body, /<button\b[^>]*>/gi, 'button');
+
+  for (const cls of SKELETON.SKIPPED_CLASSES) {
+    const escaped = cls.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tagName = cls === 'hero' ? 'section' : cls === 'mirror-block' ? 'aside' : cls === 'heading-anchor' ? 'a' : 'div';
+    const re = new RegExp(`<${tagName}\\b[^>]*\\bclass="[^"]*\\b${escaped}\\b[^"]*"[^>]*>`, 'gi');
+    body = stripBalancedElement(body, re, tagName);
+  }
+
+  body = stripBalancedElement(body, /<div\b[^>]*\bclass="[^"]*\bno-results\b[^"]*"[^>]*>/gi, 'div');
+  body = stripBalancedElement(body, /<div\b[^>]*\bclass="[^"]*\bkatex-error\b[^"]*"[^>]*>/gi, 'div', '<katex/>');
+  body = stripBalancedElement(body, /<span\b[^>]*\bclass="[^"]*\bkatex(?:-display|-error)?\b[^"]*"[^>]*>/gi, 'span', '<katex/>');
+
+  for (const tag of SKELETON.SKIPPED_TAGS) {
+    const re = new RegExp(`<${tag}\\b[^>]*>`, 'gi');
+    body = stripBalancedElement(body, re, tag);
+  }
   return body.replace(/<\/?wbr[^>]*>/g, '');
 }
 
@@ -118,10 +125,13 @@ export function extractProse(html: string): string[] {
  * plain) that the skeleton stores verbatim.
  */
 export function extractFences(html: string): string[] {
+  const start = html.indexOf('<article');
+  const end = html.lastIndexOf('</article>');
+  const scope = start >= 0 && end >= 0 ? html.slice(start, end + 10) : html;
   const fences: string[] = [];
-  const re = /data-raw="([^"]*)"/g;
+  const re = /<div\b[^>]*\bclass="[^"]*\bcode-wrap\b[^"]*"[^>]*\bdata-raw="([^"]*)"/g;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(html))) {
+  while ((m = re.exec(scope))) {
     fences.push(decodeEntities(m[1]));
   }
   return fences;

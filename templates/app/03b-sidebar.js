@@ -146,6 +146,11 @@ if (navBtn) {
     navBtn.setAttribute('aria-expanded', String(isOpen));
     updateNavHistoryUI();
   });
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(() => {
+      navBtn.setAttribute('aria-expanded', String(body.classList.contains('nav-open')));
+    }).observe(body, { attributes: true, attributeFilter: ['class'] });
+  }
 }
 
 if (sidebar) {

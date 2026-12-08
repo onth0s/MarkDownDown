@@ -1,6 +1,5 @@
 import { CompileError, toErrorMessage, getOrThrow } from '../src/util/error.js';
 import { loadTemplate } from '../src/util/template-loader.js';
-import { validateNoNestedCodeWraps } from '../src/pipeline/copy-buttons.js';
 
 describe('compiler error ergonomics (Gotcha #5)', () => {
   test('CompileError carries code + readable message', () => {
@@ -23,10 +22,5 @@ describe('compiler error ergonomics (Gotcha #5)', () => {
 
   test('template-loader throws CompileError', () => {
     expect(() => loadTemplate('nonexistent_template_xyz.js')).toThrow(CompileError);
-  });
-
-  test('copy-buttons nested wrapper throws CompileError', () => {
-    const nested = '<div class="code-wrap"><div class="code-wrap"></div></div>';
-    expect(() => validateNoNestedCodeWraps(nested)).toThrow(CompileError);
   });
 });

@@ -1,6 +1,8 @@
 import { mirrorParse } from '../src/renderer/mirror/parse.js';
 import { mirrorBuildHtml } from '../src/renderer/mirror/html.js';
-import { injectMirrorBlocks } from '../src/pipeline/inject-mirror.js';
+import { createMarkdownParser } from '../src/parser/markdown.js';
+import { extractHeadings } from '../src/resolver/heading.js';
+import { preParseMirrorBlocks, type MirrorStats } from '../src/renderer/blocks/mirror-block.js';
 
 describe('mirrorBuildHtml', () => {
 
@@ -76,20 +78,37 @@ AUTHOR: Declared *meaning*.
   });
 });
 
-describe('injectMirrorBlocks pipeline stage', () => {
+describe('mirror single-pass pipeline stage', () => {
+  function renderWithMirror(mdSource: string, warnings: string[] = []): { html: string; stats: MirrorStats } {
+    const md = createMarkdownParser();
+    const tokens = md.parse(mdSource, {});
+    const docHeadings = extractHeadings(tokens);
+    const { anchorMap, preParsed } = preParseMirrorBlocks(tokens, docHeadings, warnings);
+    const stats: MirrorStats = { blocks: 0, items: 0, probes: 0 };
+    const html = md.renderer.render(tokens, md.options, {
+      directWrapRender: true,
+      docTitle: 'Test Doc',
+      docHeadings,
+      warnings,
+      mirrorAnchorMap: anchorMap,
+      mirrorPreParsed: preParsed,
+      mirrorStats: stats,
+      mirrorSeenIds: new Map(),
+    });
+    return { html, stats };
+  }
 
-  test('replaces code-wrap mirror blocks and accumulates mirror stats with stable hash IDs', () => {
-    const rawHtml = `
-<p>Introductory paragraph.</p>
-<div class="code-wrap mirror" data-kind="mirror" data-subkind="qa">
-<pre><code class="language-mirror" data-subkind="qa">Q: Test Question?
+  test('renders code-wrap mirror blocks and accumulates mirror stats with stable hash IDs', () => {
+    const { html, stats } = renderWithMirror(`
+Introductory paragraph.
+
+\`\`\`mirror qa
+Q: Test Question?
 A: Test Answer.
-</code></pre>
-<div class="mirror-render"></div>
-</div>
-<p>Concluding paragraph.</p>
-`;
-    const { html, stats } = injectMirrorBlocks(rawHtml, 'Test Doc');
+\`\`\`
+
+Concluding paragraph.
+`);
 
     expect(html).toContain('<div class="code-wrap mirror"');
     expect(html).toContain('<div class="mirror-render"><aside class="mirror-block"');
@@ -99,23 +118,23 @@ A: Test Answer.
     expect(stats.items).toBe(1);
     expect(stats.probes).toBe(0);
   });
+
   test('resolves TARGET directive against headings and injects anchor dot and locator link', () => {
-    const rawHtml = `
-<h2 id="core-architecture">Core Architecture</h2>
-<p>Introductory paragraph.</p>
-<div class="code-wrap mirror" data-kind="mirror" data-subkind="probe">
-<pre><code class="language-mirror" data-subkind="probe">TITLE: Architecture Audit
+    const warnings: string[] = [];
+    const { html, stats } = renderWithMirror(`
+## Core Architecture
+
+Introductory paragraph.
+
+\`\`\`mirror probe
+TITLE: Architecture Audit
 TARGET: [[Core Architecture]]
 PROBE: Is architecture modular?
 [x] Yes
 [ ] No
 AUTHOR: Yes, it is modular.
-</code></pre>
-<div class="mirror-render"></div>
-</div>
-`;
-    const warnings: string[] = [];
-    const { html, stats } = injectMirrorBlocks(rawHtml, 'Test Doc', warnings);
+\`\`\`
+`, warnings);
 
     expect(warnings).toHaveLength(0);
     expect(stats.probes).toBe(1);
@@ -129,20 +148,18 @@ AUTHOR: Yes, it is modular.
   });
 
   test('emits warning when TARGET cannot be resolved to any heading', () => {
-    const rawHtml = `
-<h2 id="welcome">Welcome</h2>
-<div class="code-wrap mirror" data-kind="mirror" data-subkind="probe">
-<pre><code class="language-mirror" data-subkind="probe">TITLE: Unresolved Audit
+    const warnings: string[] = [];
+    renderWithMirror(`
+## Welcome
+
+\`\`\`mirror probe
+TITLE: Unresolved Audit
 TARGET: [[Nonexistent Section]]
 PROBE: Valid probe?
 [x] Yes
 AUTHOR: Yes.
-</code></pre>
-<div class="mirror-render"></div>
-</div>
-`;
-    const warnings: string[] = [];
-    injectMirrorBlocks(rawHtml, 'Test Doc', warnings);
+\`\`\`
+`, warnings);
 
     expect(warnings.some((w) => w.includes('TARGET "[[Nonexistent Section]]" could not be resolved'))).toBe(true);
   });

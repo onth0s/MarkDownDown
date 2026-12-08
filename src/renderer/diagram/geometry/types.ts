@@ -1,4 +1,5 @@
-import type { Box, EdgeRoute } from '../../svg-helpers.js';
+import type { Box } from '../../svg-helpers.js';
+import type { EdgeRoute } from './route-primitives.js';
 import type { DiagramEdge, DiagramNode, DiagramSubgraph } from '../types.js';
 
 export type Orientation = 'TB' | 'LR';
@@ -11,6 +12,8 @@ export interface PlacedNode {
   box: Box;
   isSubgraph?: boolean;
 }
+
+export type Obstacle = PlacedNode | { id: string; box: Box };
 
 export interface PlacedLabel {
   text: string;

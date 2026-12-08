@@ -1,4 +1,31 @@
-import { body, article, mirrorBlocks, setMode, downloadBlob, closeAllPopovers } from './01-core.js';
+import { body, article, mirrorBlocks, setMode, downloadBlob, closeAllPopovers, scrollBehavior } from './01-core.js';
+import { slugify } from '../../src/util/slugify.ts';
+
+const AUDIT_STATUS_META = {
+  understood: {
+    statusText: "✓ Aligned: Author's distinction understood.",
+    statusClass: 'mirror-audit-status aligned',
+    exportLabel: "✓ Author's distinction understood",
+  },
+  misread: {
+    statusText: "↻ Clarified: Initial reading corrected upon seeing author's distinction.",
+    statusClass: 'mirror-audit-status misread',
+    exportLabel: '↻ Misread initially, now clear',
+  },
+  disagree: {
+    statusText: '⚡ Premise Noted: Conceptual distinction understood; underlying premise contested.',
+    statusClass: 'mirror-audit-status disagree',
+    exportLabel: '⚡ Understood, but premise contested',
+  },
+};
+
+function applyAuditStatus(statusEl, action) {
+  const meta = AUDIT_STATUS_META[action];
+  if (!statusEl || !meta) return;
+  statusEl.hidden = false;
+  statusEl.textContent = meta.statusText;
+  statusEl.className = meta.statusClass;
+}
 
 // ── Mirror Mode Controls & State Persistence ────────────────────────────────
 const modeReadBtn = document.getElementById('modeReadBtn');
@@ -25,13 +52,26 @@ function getMirrorStorageKey() {
   return `mdd_mirror_${location.pathname}`;
 }
 
+function toSafeRecord(val) {
+  const out = Object.create(null);
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return out;
+  for (const key of Object.keys(val)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    out[key] = val[key];
+  }
+  return out;
+}
+
 function getMirrorState() {
   try {
     const raw = localStorage.getItem(getMirrorStorageKey());
-    const data = raw ? JSON.parse(raw) : {};
-    return { probes: data.probes || {}, notes: data.notes || {} };
+    const data = raw ? JSON.parse(raw) : null;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { probes: Object.create(null), notes: Object.create(null) };
+    }
+    return { probes: toSafeRecord(data.probes), notes: toSafeRecord(data.notes) };
   } catch (_) {
-    return { probes: {}, notes: {} };
+    return { probes: Object.create(null), notes: Object.create(null) };
   }
 }
 
@@ -111,7 +151,8 @@ article.addEventListener('click', (e) => {
     const block = document.getElementById(mirrorId);
     if (block) {
       block.classList.add('is-peek-open');
-      block.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      block.querySelector('.mirror-margin-pill')?.setAttribute('aria-expanded', 'true');
+      block.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
     }
     return;
   }
@@ -123,7 +164,7 @@ article.addEventListener('click', (e) => {
     const targetId = locator.dataset.targetId || (locator.getAttribute('href') || '').replace(/^#/, '');
     const targetEl = document.getElementById(targetId);
     if (targetEl) {
-      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetEl.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       targetEl.classList.remove('target-highlight');
       void targetEl.offsetWidth;
       targetEl.classList.add('target-highlight');
@@ -138,7 +179,8 @@ article.addEventListener('click', (e) => {
     e.preventDefault();
     const block = pill.closest('.mirror-block');
     if (block) {
-      block.classList.toggle('is-peek-open');
+      const open = block.classList.toggle('is-peek-open');
+      pill.setAttribute('aria-expanded', String(open));
     }
     return;
   }
@@ -196,19 +238,7 @@ article.addEventListener('click', (e) => {
     auditBtn.classList.add('active');
 
     const statusEl = probeCard.querySelector('.mirror-audit-status');
-    if (statusEl) {
-      statusEl.hidden = false;
-      if (action === 'understood') {
-        statusEl.textContent = "✓ Aligned: Author's distinction understood.";
-        statusEl.className = 'mirror-audit-status aligned';
-      } else if (action === 'misread') {
-        statusEl.textContent = "↻ Clarified: Initial reading corrected upon seeing author's distinction.";
-        statusEl.className = 'mirror-audit-status misread';
-      } else if (action === 'disagree') {
-        statusEl.textContent = "⚡ Premise Noted: Conceptual distinction understood; underlying premise contested.";
-        statusEl.className = 'mirror-audit-status disagree';
-      }
-    }
+    applyAuditStatus(statusEl, action);
 
     const state = getMirrorState();
     if (!state.probes[probeId]) state.probes[probeId] = {};
@@ -357,6 +387,7 @@ function initMirrorState() {
   const state = getMirrorState();
   if (state.probes) {
     for (const [probeId, pState] of Object.entries(state.probes)) {
+      if (!pState || typeof pState !== 'object') continue;
       const probeCard = document.getElementById(probeId);
       if (!probeCard) continue;
       if (Number.isInteger(pState.selectedOption) && pState.selectedOption >= 0) {
@@ -370,23 +401,11 @@ function initMirrorState() {
           updateProbeOutcome(probeCard, pState.selectedOption);
         }
       }
-      if (pState.auditStatus === 'understood' || pState.auditStatus === 'misread' || pState.auditStatus === 'disagree') {
+      if (Object.hasOwn(AUDIT_STATUS_META, pState.auditStatus)) {
         const auditBtn = probeCard.querySelector(`.mirror-audit-btn[data-action="${pState.auditStatus}"]`);
         const statusEl = probeCard.querySelector('.mirror-audit-status');
         if (auditBtn) auditBtn.classList.add('active');
-        if (statusEl) {
-          statusEl.hidden = false;
-          if (pState.auditStatus === 'understood') {
-            statusEl.textContent = "✓ Aligned: Author's distinction understood.";
-            statusEl.className = 'mirror-audit-status aligned';
-          } else if (pState.auditStatus === 'misread') {
-            statusEl.textContent = "↻ Clarified: Initial reading corrected upon seeing author's distinction.";
-            statusEl.className = 'mirror-audit-status misread';
-          } else if (pState.auditStatus === 'disagree') {
-            statusEl.textContent = "⚡ Premise Noted: Conceptual distinction understood; underlying premise contested.";
-            statusEl.className = 'mirror-audit-status disagree';
-          }
-        }
+        applyAuditStatus(statusEl, pState.auditStatus);
       }
     }
   }
@@ -474,12 +493,8 @@ function generateMirrorAuditMarkdown() {
         const outcomeLabel = pState.outcome === 'matched' ? "✓ Aligned with Author's Meaning" : '⚡ Divergence Detected';
         lines.push(`- **Outcome**: ${outcomeLabel}`);
         if (pState.auditStatus) {
-          const auditMap = {
-            understood: "✓ Author's distinction understood",
-            misread: '↻ Misread initially, now clear',
-            disagree: '⚡ Understood, but premise contested',
-          };
-          lines.push(`- **Self-Audit**: ${auditMap[pState.auditStatus] || pState.auditStatus}`);
+          const meta = AUDIT_STATUS_META[pState.auditStatus];
+          lines.push(`- **Self-Audit**: ${meta ? meta.exportLabel : pState.auditStatus}`);
         }
       } else {
         lines.push(`- **Reader Selection**: _Not answered_`);
@@ -525,7 +540,7 @@ function generateMirrorAuditMarkdown() {
 
 function handleMirrorAuditExport() {
   const mdText = generateMirrorAuditMarkdown();
-  const slug = (document.title || 'document').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const slug = slugify(document.title || 'document') || 'document';
   downloadTextFile(`${slug}-mirror-audit.md`, mdText);
 }
 
@@ -553,7 +568,7 @@ document.addEventListener('keydown', (e) => {
       const currentScroll = window.scrollY + 80;
       const nextBlock = blocks.find((b) => b.getBoundingClientRect().top + window.scrollY > currentScroll);
       if (nextBlock) {
-        nextBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        nextBlock.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       }
       return;
     }
@@ -563,7 +578,7 @@ document.addEventListener('keydown', (e) => {
       const currentScroll = window.scrollY - 80;
       const prevBlock = [...blocks].reverse().find((b) => b.getBoundingClientRect().top + window.scrollY < currentScroll);
       if (prevBlock) {
-        prevBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        prevBlock.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
       }
       return;
     }

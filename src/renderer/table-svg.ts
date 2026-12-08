@@ -8,10 +8,8 @@
 import { escHtml as esc } from '../util/escape.js';
 import { TABLE as C } from '../constants.js';
 import { parseInlineMarkdown, renderSpansTspans, type FormattedSpan } from './inline-markdown.js';
-import { measureSpans, wrapSpansToWidth } from './text-metrics.js';
-import { round1 } from './svg-helpers.js';
-
-const NS = 'http://www.w3.org/2000/svg';
+import { widestSpans, wrapSpansToWidth } from './text-metrics.js';
+import { BASELINE_RATIO, round1, scaleFloorStyle, SVG_NS as NS } from './svg-helpers.js';
 
 /** One laid-out cell: its wrapped lines and the width they need. */
 interface CellLayout {
@@ -38,11 +36,7 @@ function layoutCell(text: string, bold: boolean, linkResolver?: LinkResolver): C
   // Parse before wrapping: a span split across lines keeps its formatting on
   // every fragment instead of being re-parsed (and lost) per line.
   const lines = wrapSpansToWidth(parseInlineMarkdown(text, { linkResolver }), size, maxTextW, { bold });
-  let width = 0;
-  for (const line of lines) {
-    const w = measureSpans(line, size, { bold });
-    if (w > width) width = w;
-  }
+  const width = widestSpans(lines, size, { bold });
   return { lines, width: Math.ceil(width), lineH };
 }
 
@@ -60,12 +54,12 @@ function cellHeight(layout: CellLayout, minH: number): number {
  */
 function firstBaseline(cellTop: number, cellH: number, layout: CellLayout, fontSize: number): string {
   const blockH = layout.lines.length * layout.lineH;
-  return round1(cellTop + (cellH - blockH) / 2 + layout.lineH * 0.5 + fontSize * 0.35);
+  return round1(cellTop + (cellH - blockH) / 2 + layout.lineH * 0.5 + fontSize * BASELINE_RATIO);
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-interface TableModel {
+export interface TableModel {
   headers: string[];
   headerOrds: number[];
   rows: string[][];
@@ -230,8 +224,47 @@ export function tableParse(source: string): TableModel {
 
 // ── SVG Builder ───────────────────────────────────────────────────────────────
 
+function renderCellSvg(params: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  layout: CellLayout;
+  ord: number;
+  isHeader: boolean;
+}): string {
+  const { x, y, w, h, layout, ord, isHeader } = params;
+  const fontSize = isHeader ? C.HEAD_FONT_SIZE : C.FONT_SIZE;
+  const rectClass = isHeader ? 'tbl-head-bg' : 'tbl-cell-bg';
+  const textClass = isHeader ? 'tbl-head-text' : 'tbl-cell-text';
+  const weightAttr = isHeader ? ' font-weight="700"' : '';
+  const ordAttr = ord >= 0 ? ` data-label-ord="${ord}"` : '';
+  const tspans = layout.lines
+    .map(
+      (line, i) =>
+        `<tspan x="${x + C.PADX}" dy="${i === 0 ? 0 : layout.lineH}">` +
+        renderSpansTspans(line, {
+          codeClass: 'tbl-code-span',
+          strikeClass: 'tbl-strike-span',
+          ...(isHeader ? { parentBold: true } : {}),
+        }) +
+        `</tspan>`,
+    )
+    .join('');
+  return (
+    `<g class="tcell"${ordAttr}>` +
+    `<rect class="${rectClass}" x="${x}" y="${y}" width="${w}" height="${h}"/>` +
+    `<text class="${textClass}" x="${x + C.PADX}" y="${firstBaseline(y, h, layout, fontSize)}" ` +
+    `font-size="${fontSize}"${weightAttr}>${tspans}</text>` +
+    `</g>`
+  );
+}
+
 export function tableBuildSvg(model: TableModel, title: string, linkResolver?: LinkResolver): string {
   const colCount = Math.max(model.headers.length, ...model.rows.map((r) => r.length));
+  if (colCount === 0) {
+    return `<svg class="table-svg" viewBox="0 0 0 0" width="0" height="0" role="img" aria-label="${esc(title)}" xmlns="${NS}"></svg>`;
+  }
 
   // Lay every cell out first, so column widths and row heights both derive from
   // one measurement pass and stay consistent with each other.
@@ -282,56 +315,34 @@ export function tableBuildSvg(model: TableModel, title: string, linkResolver?: L
   const gridH = y + C.PAD;
 
   let headCells = '';
-  model.headers.forEach((_text, c) => {
-    const cx = colX[c], cw = colW[c];
-    const layout = headLayouts[c];
-    const tspans = layout.lines
-      .map(
-        (line, i) =>
-          `<tspan x="${cx + C.PADX}" dy="${i === 0 ? 0 : layout.lineH}">` +
-          renderSpansTspans(line, {
-            codeClass: 'tbl-code-span',
-            strikeClass: 'tbl-strike-span',
-            parentBold: true,
-          }) +
-          `</tspan>`
-      )
-      .join('');
-    headCells +=
-      `<g class="tcell" data-label-ord="${model.headerOrds[c]}">` +
-      `<rect class="tbl-head-bg" x="${cx}" y="${headY}" width="${cw}" height="${headH}"/>` +
-      `<text class="tbl-head-text" x="${cx + C.PADX}" y="${firstBaseline(headY, headH, layout, C.HEAD_FONT_SIZE)}" ` +
-      `font-size="${C.HEAD_FONT_SIZE}" font-weight="700">${tspans}</text>` +
-      `</g>`;
-  });
+  for (let c = 0; c < colCount; c++) {
+    headCells += renderCellSvg({
+      x: colX[c],
+      y: headY,
+      w: colW[c],
+      h: headH,
+      layout: headLayouts[c],
+      ord: model.headerOrds[c] ?? -1,
+      isHeader: true,
+    });
+  }
 
   let bodyCells = '';
-  model.rows.forEach((row, r) => {
+  model.rows.forEach((_row, r) => {
     const ry = rowY[r];
     const h = rowH[r];
-    row.forEach((_text, c) => {
-      const cx = colX[c], cw = colW[c];
-      const layout = bodyLayouts[r][c];
-      const tspans = layout.lines
-        .map(
-          (line, i) =>
-            `<tspan x="${cx + C.PADX}" dy="${i === 0 ? 0 : layout.lineH}">` +
-            renderSpansTspans(line, { codeClass: 'tbl-code-span', strikeClass: 'tbl-strike-span' }) +
-            `</tspan>`
-        )
-        .join('');
-      bodyCells +=
-        `<g class="tcell" data-label-ord="${model.rowOrds[r][c]}">` +
-        `<rect class="tbl-cell-bg" x="${cx}" y="${ry}" width="${cw}" height="${h}"/>` +
-        `<text class="tbl-cell-text" x="${cx + C.PADX}" y="${firstBaseline(ry, h, layout, C.FONT_SIZE)}" ` +
-        `font-size="${C.FONT_SIZE}">${tspans}</text>` +
-        `</g>`;
-    });
+    for (let c = 0; c < colCount; c++) {
+      bodyCells += renderCellSvg({
+        x: colX[c],
+        y: ry,
+        w: colW[c],
+        h,
+        layout: bodyLayouts[r][c],
+        ord: model.rowOrds[r][c] ?? -1,
+        isHeader: false,
+      });
+    }
   });
-
-  if (colCount === 0) {
-    return `<svg class="table-svg" viewBox="0 0 0 0" width="0" height="0" role="img" aria-label="${esc(title)}" xmlns="${NS}"></svg>`;
-  }
 
   let grid = '';
   const lastX = colX[colCount - 1] + colW[colCount - 1];
@@ -346,8 +357,8 @@ export function tableBuildSvg(model: TableModel, title: string, linkResolver?: L
   grid += `<line class="tbl-grid" x1="${C.PAD}" y1="${y}" x2="${lastX}" y2="${y}"/>`;
 
   return (
-    `<svg class="table-svg" viewBox="0 0 ${gridW} ${gridH}" width="${gridW}" height="${gridH}" ` +
-    `style="--svg-min-w:${Math.round(gridW * C.MIN_SCALE)}px" ` +
+    `<svg class="table-svg" viewBox="0 0 ${gridW} ${gridH}" width="${gridW}" height="${gridH}"` +
+    `${scaleFloorStyle(gridW, C.MIN_SCALE)} ` +
     `role="img" aria-label="${esc(title)}" xmlns="${NS}">` +
     headCells + bodyCells + grid +
     `</svg>`

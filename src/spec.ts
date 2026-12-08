@@ -39,6 +39,11 @@ function resolveSpec(): string {
 
 let cachedSpec: string | undefined;
 
+/** Clear the cached spec string (for test isolation). */
+export function clearSpecCache(): void {
+  cachedSpec = undefined;
+}
+
 /** Lazily load and cache the combined SPEC + DSL markdown string. */
 export function getSpec(): string {
   if (cachedSpec === undefined) {

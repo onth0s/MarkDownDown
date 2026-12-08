@@ -35,7 +35,7 @@ export function mirrorBuildHtml(
   const blockTitle = model.title || formatKindLabel(model.kind);
   const totalItems = model.items.length + model.probes.length;
   const pillLabel = totalItems === 1 ? '1 item' : `${totalItems} items`;
-  const kindBadge = formatKindLabel(model.kind);
+  const safeKindBadge = escHtml(formatKindLabel(model.kind));
 
   let contentHtml = '';
 
@@ -63,10 +63,9 @@ export function mirrorBuildHtml(
       probe.options.forEach((opt, oIdx) => {
         const optId = escHtml(`${model.id}-p${pIdx}-opt-${oIdx}`);
         const alignedAttr = opt.isAuthorAligned ? ' data-aligned="true"' : ' data-aligned="false"';
-        const expData = opt.explanation ? ` data-explanation="${escHtml(opt.explanation)}"` : '';
         optionsHtml +=
           `<label class="mirror-option" for="${optId}">` +
-          `<input type="radio" id="${optId}" name="${probeId}" value="${oIdx}"${alignedAttr}${expData}>` +
+          `<input type="radio" id="${optId}" name="${probeId}" value="${oIdx}"${alignedAttr}>` +
           `<span class="mirror-option-radio"></span>` +
           `<span class="mirror-option-text">${render(opt.text)}</span>` +
           `</label>`;
@@ -153,13 +152,13 @@ export function mirrorBuildHtml(
     `<aside class="mirror-block" id="${safeMirrorId}" data-mirror-id="${safeMirrorId}" data-kind="${safeKind}" data-count="${totalItems}"${targetAttr}${targetIdAttr} aria-label="${safeTitle}">` +
     `<button type="button" class="mirror-margin-pill" data-target-mirror="${safeMirrorId}" title="Click to view ${safeTitle} in Read Mode" aria-label="Toggle ${safeTitle}">` +
     `<span class="mirror-pill-icon">${SVG_MIRROR_ICON}</span>` +
-    `<span class="mirror-pill-label">${kindBadge}</span>` +
+    `<span class="mirror-pill-label">${safeKindBadge}</span>` +
     `<span class="mirror-pill-count">${pillLabel}</span>` +
     `</button>` +
     `<div class="mirror-card">` +
     `<div class="mirror-card-header">` +
     `<div class="mirror-header-title">` +
-    `<span class="mirror-card-badge">${kindBadge}</span>` +
+    `<span class="mirror-card-badge">${safeKindBadge}</span>` +
     `<span class="mirror-card-heading">${safeTitle}</span>` +
     targetLocatorHtml +
     `</div>` +

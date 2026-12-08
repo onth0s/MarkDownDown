@@ -4,6 +4,8 @@ import { root, body, article, copyToClipboard, setTrustedSvg, downloadBlob } fro
 const ICON_RAW_CODE = '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>';
 const ICON_RENDERED_DIAG = '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/>';
 
+const copyBtnTimers = new WeakMap();
+
 (article || document).addEventListener('click', async (e) => {
   const copyBtn = e.target.closest?.('.copy-btn');
   if (copyBtn) {
@@ -13,10 +15,14 @@ const ICON_RENDERED_DIAG = '<rect x="3" y="3" width="18" height="18" rx="2" ry="
     if (!code) {
       code = parent.querySelector('code')?.textContent ?? '';
     }
-    const old = copyBtn.textContent;
+    if (!copyBtn.dataset.origLabel) {
+      copyBtn.dataset.origLabel = copyBtn.textContent || 'Copy';
+    }
+    const orig = copyBtn.dataset.origLabel;
+    clearTimeout(copyBtnTimers.get(copyBtn));
     const ok = await copyToClipboard(code);
     copyBtn.textContent = ok ? 'Copied' : 'Copy failed';
-    setTimeout(() => copyBtn.textContent = old, 1000);
+    copyBtnTimers.set(copyBtn, setTimeout(() => { copyBtn.textContent = orig; }, 1000));
     return;
   }
 
@@ -77,18 +83,32 @@ const ICON_RENDERED_DIAG = '<rect x="3" y="3" width="18" height="18" rx="2" ry="
         const border = isDark ? '#334155' : '#e2e8f0';
         const surf2 = isDark ? '#1e293b' : '#f1f5f9';
 
-        const svgWrapper = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svgWrapper.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+        const svgWrapper = document.createElementNS(SVG_NS, 'svg');
+        svgWrapper.setAttribute('xmlns', SVG_NS);
         svgWrapper.setAttribute('width', String(w));
         svgWrapper.setAttribute('height', String(h));
         svgWrapper.setAttribute('viewBox', `0 0 ${w} ${h}`);
-        setTrustedSvg(svgWrapper, `<style>` +
+
+        const styleEl = document.createElementNS(SVG_NS, 'style');
+        styleEl.textContent =
           `table { width:100%; border-collapse:collapse; background:${bg}; color:${fg}; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; font-size:13px; }` +
           `th,td { border:1px solid ${border}; padding:8px 12px; text-align:left; vertical-align:top; }` +
-          `th { background:${surf2}; color:${accent}; font-weight:700; }` +
-          `</style>` +
-          `<rect width="100%" height="100%" fill="${bg}"/>` +
-          `<foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(tbl)}</foreignObject>`);
+          `th { background:${surf2}; color:${accent}; font-weight:700; }`;
+
+        const bgRect = document.createElementNS(SVG_NS, 'rect');
+        bgRect.setAttribute('width', '100%');
+        bgRect.setAttribute('height', '100%');
+        bgRect.setAttribute('fill', bg);
+
+        const fo = document.createElementNS(SVG_NS, 'foreignObject');
+        fo.setAttribute('width', '100%');
+        fo.setAttribute('height', '100%');
+        fo.appendChild(tbl.cloneNode(true));
+
+        svgWrapper.appendChild(styleEl);
+        svgWrapper.appendChild(bgRect);
+        svgWrapper.appendChild(fo);
 
         svg = svgWrapper;
       }
@@ -166,9 +186,7 @@ const ICON_RENDERED_DIAG = '<rect x="3" y="3" width="18" height="18" rx="2" ry="
     const subgraphTitleFill = getResolvedColor(sampleSubgraphTitle, 'fill', isLight ? '#64748b' : '#94a3b8');
 
     if (!isGfmTableFallback) {
-      if (!isGfmTableFallback) {
       svgClone.querySelectorAll('style').forEach(s => s.remove());
-    }
     }
 
     svgClone.querySelectorAll('marker path').forEach(p => {

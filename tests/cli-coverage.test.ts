@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { executeCompile } from '../src/cli/run-compile.js';
 import { executeCheck } from '../src/cli/run-check.js';
+import { createCliProgram } from '../src/cli.js';
+import { resolveCheckTargets } from '../src/pipeline/check/targets.js';
 import type { CliOptions } from '../src/types.js';
 import { withTmpDir } from './helpers.js';
 
@@ -79,5 +81,47 @@ describe('CLI executeCompile and executeCheck runtime coverage', () => {
       const code = await executeCompile(src, baseCliOpts({ logo: true, output: path.join(dir, 'out.html') }));
       expect(code).toBe(1);
     });
+  });
+
+  test('createCliProgram validates missing input, html compile rejection, and --spec', async () => {
+    class ExitSignal extends Error {
+      constructor(public code: number) {
+        super(`exit:${code}`);
+      }
+    }
+    const run = async (args: string[]) => {
+      const prog = createCliProgram((code) => {
+        throw new ExitSignal(code);
+      });
+      prog.exitOverride();
+      try {
+        await prog.parseAsync(['node', 'mdd', ...args]);
+        return -1;
+      } catch (e) {
+        if (e instanceof ExitSignal) return e.code;
+        throw e;
+      }
+    };
+
+    expect(await run([])).toBe(1);
+    expect(await run(['--spec'])).toBe(0);
+    await withTmpDir('mdpp-cli-html-', async (dir) => {
+      const htmlPath = path.join(dir, 'artifact.html');
+      fs.writeFileSync(htmlPath, '<html></html>', 'utf8');
+      expect(await run([htmlPath])).toBe(1);
+    });
+  });
+
+  test('resolveCheckTargets handles two-file order, missing files, and deduplicated candidates', () => {
+    const mismatch = resolveCheckTargets('a.mdd', 'b.mdd', undefined);
+    expect(mismatch.error).toContain('one must be an HTML artifact');
+
+    const missingHtml = resolveCheckTargets('nonexistent.html', undefined, undefined);
+    expect(missingHtml.error).toContain('HTML artifact not found');
+
+    const swapped = resolveCheckTargets('source.mdd', 'artifact.html', undefined);
+    expect(swapped.error).toBeUndefined();
+    expect(swapped.htmlFile).toMatch(/artifact\.html$/);
+    expect(swapped.sourceFile).toMatch(/source\.mdd$/);
   });
 });
