@@ -21,7 +21,7 @@ const TARGETS: GoldenTarget[] = [
     assetsDir: path.resolve(process.cwd(), 'showcase', 'assets'),
     title: 'Markdown++',
     accent: '#3b82f6',
-    expectedHash: '86b16dfbc171d27adbe9627f0fcc967d3593ed8da730948d18bbb580f875c288',
+    expectedHash: 'b2feceb7b356d5e9cdd1a10cb0600f516385c1cbda301ce66239ed4b56827d53',
   },
   {
     name: 'showcase/showcase.mdd',

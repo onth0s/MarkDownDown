@@ -338,11 +338,12 @@ TITLE: NPM Build & Verification Scripts
 | npm test | Run Jest test suite across all parser, compiler, and pipeline tests |
 | npm run test:coverage | Run Jest test suite with coverage report |
 | npm run typecheck | Execute TypeScript strict typecheck (tsc --noEmit) |
-| npm run typecheck:all | Typecheck both src/ and tests/ via tsconfig.check.json |
+| npm run typecheck:client | Typecheck client JS in templates/app/ via tsconfig.client.json |
+| npm run typecheck:all | Typecheck src/, tests/, tools/ (tsconfig.check.json) and client JS (typecheck:client) |
 | npm run lint | Execute ESLint across entire codebase |
 | npm run build | Compile TypeScript CLI entry point into dist/cli.cjs via esbuild |
 | npm run dev | Run compiler directly in development mode via tsx |
-| npm run verify | Run typecheck:all, lint, tests, and all geometry/mutation/logo audits |
+| npm run verify | Run typecheck:all, lint, test:coverage, and all geometry/mutation/logo audits |
 | .\build.ps1 | Complete sequential pipeline: build, lint, typecheck:all, tests, index.html, and showcase.html |
 | .\build.ps1 -lip | "Let It Rip" mode: high-speed build, parallel worker tests, index.html, and showcase.html |
 ```
