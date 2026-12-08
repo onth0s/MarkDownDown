@@ -33,7 +33,7 @@ function computeDocumentStatistics() {
   }
 
   // Work on a detached clone to measure clean prose words without affecting the live DOM
-  const clone = articleEl.cloneNode(true);
+  const clone = /** @type {HTMLElement} */ (articleEl.cloneNode(true));
   const elementsToRemove = clone.querySelectorAll(
     '.hero, .no-results, .heading-anchor, .code-title-bar, .code-actions, .alert-title, svg, pre, textarea, script, style, aside.mirror-block, button'
   );
@@ -168,8 +168,9 @@ if (docStats) {
 }
 
 document.addEventListener('click', (event) => {
-  if (docStats && !docStats.hidden) {
-    if (!docStats.contains(event.target) && event.target !== docStatsBtn) {
+  const target = event.target instanceof Node ? event.target : null;
+  if (docStats && !docStats.hidden && target) {
+    if (!docStats.contains(target) && target !== docStatsBtn) {
       closeDocStats();
     }
   }

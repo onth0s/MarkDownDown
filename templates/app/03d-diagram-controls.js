@@ -7,7 +7,9 @@ const ICON_RENDERED_DIAG = '<rect x="3" y="3" width="18" height="18" rx="2" ry="
 const copyBtnTimers = new WeakMap();
 
 (article || document).addEventListener('click', async (e) => {
-  const copyBtn = e.target.closest?.('.copy-btn');
+  const target = e.target instanceof Element ? e.target : null;
+  if (!target) return;
+  const copyBtn = /** @type {HTMLElement | null} */ (target.closest('.copy-btn'));
   if (copyBtn) {
     const parent = copyBtn.closest('.code-wrap') || copyBtn.parentElement;
     if (!parent) return;
@@ -26,7 +28,7 @@ const copyBtnTimers = new WeakMap();
     return;
   }
 
-  const toggleBtn = e.target.closest?.('.view-toggle-btn');
+  const toggleBtn = target.closest('.view-toggle-btn');
   if (toggleBtn) {
     const wrap = toggleBtn.closest('.code-wrap');
     if (!wrap) return;
@@ -44,7 +46,7 @@ const copyBtnTimers = new WeakMap();
     return;
   }
 
-  const btn = e.target.closest?.('.download-btn');
+  const btn = /** @type {HTMLElement | null} */ (target.closest('.download-btn'));
   if (btn) {
     const wrap = btn.closest('.code-wrap');
     if (!wrap) return;
@@ -118,13 +120,13 @@ const copyBtnTimers = new WeakMap();
 
     const rawTitle = wrap.getAttribute('data-title') || (isDiagram ? 'diagram' : 'table');
     const cleanTitle = rawTitle.replace(/[\\/:*?"<>|]+/g, '_').trim() || (isDiagram ? 'diagram' : 'table');
-    const svgClone = svg.cloneNode(true);
+    const svgClone = /** @type {SVGElement} */ (svg.cloneNode(true));
 
     // Remove any runtime search hit highlights from downloaded graphics
     svgClone.querySelectorAll('.is-hit, .is-current').forEach(el => el.classList.remove('is-hit', 'is-current'));
     svgClone.querySelectorAll('tspan.svg-mark').forEach(tspan => {
       const parentNode = tspan.parentNode;
-      if (parentNode) parentNode.textContent = parentNode.dataset.origText || parentNode.textContent;
+      if (parentNode instanceof SVGElement) parentNode.textContent = parentNode.dataset.origText || parentNode.textContent;
     });
 
     if (!svgClone.getAttribute('xmlns')) {

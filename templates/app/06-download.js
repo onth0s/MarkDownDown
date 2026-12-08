@@ -105,7 +105,7 @@ if (mddSkeletonEl && mddBrand && mddArticle) {
       try {
         // Work on a detached copy so the live page (search highlights, layout)
         // is never mutated by the seam unwrapping below.
-        const clone = mddArticle.cloneNode(true);
+        const clone = /** @type {HTMLElement} */ (mddArticle.cloneNode(true));
         clone.querySelectorAll('wbr, mark').forEach((el) => {
           if (el.tagName === 'WBR') {
             el.remove();

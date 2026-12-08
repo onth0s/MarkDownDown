@@ -87,7 +87,8 @@ if (heroH1) {
 }
 
 toc.addEventListener('click', (event) => {
-  const link = event.target.closest('a[data-target]');
+  const evTarget = event.target instanceof Element ? event.target : null;
+  const link = /** @type {HTMLAnchorElement | null} */ (evTarget?.closest('a[data-target]') ?? null);
   if (!link) return;
   event.preventDefault();
   if (window.innerWidth <= 900) body.classList.remove('nav-open');
@@ -106,7 +107,8 @@ toc.addEventListener('click', (event) => {
 });
 
 article.addEventListener('click', async (event) => {
-  const anchor = event.target.closest('.heading-anchor');
+  const evTarget = event.target instanceof Element ? event.target : null;
+  const anchor = /** @type {(HTMLAnchorElement & { _timer?: ReturnType<typeof setTimeout> }) | null} */ (evTarget?.closest('.heading-anchor') ?? null);
   if (!anchor) return;
   event.preventDefault();
   const targetId = anchor.dataset.target || anchor.getAttribute('href')?.replace(/^#/, '');

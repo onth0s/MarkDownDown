@@ -22,7 +22,7 @@ if (settingsBtn) {
     if (settings && !wasOpen) {
       settings.classList.add('open');
       settingsBtn.setAttribute('aria-expanded', 'true');
-      settings.querySelector('input, button')?.focus();
+      /** @type {HTMLElement | null} */ (settings.querySelector('input, button'))?.focus();
     }
   });
 }
@@ -35,16 +35,16 @@ if (menuBtn && dropdownMenu) {
     if (!wasOpen) {
       dropdownMenu.classList.add('open');
       menuBtn.setAttribute('aria-expanded', 'true');
-      dropdownMenu.querySelector('[role="menuitem"]')?.focus();
+      /** @type {HTMLElement | null} */ (dropdownMenu.querySelector('[role="menuitem"]'))?.focus();
     }
   });
 
   dropdownMenu.addEventListener('keydown', (event) => {
-    const items = [...dropdownMenu.querySelectorAll('[role="menuitem"]')].filter(
+    const items = /** @type {HTMLElement[]} */ ([...dropdownMenu.querySelectorAll('[role="menuitem"]')]).filter(
       el => !el.hidden && getComputedStyle(el).display !== 'none'
     );
     if (!items.length) return;
-    const idx = items.indexOf(document.activeElement);
+    const idx = document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       items[(idx + 1) % items.length].focus();
@@ -68,6 +68,7 @@ if (menuBtn && dropdownMenu) {
 let pickerRaf = 0;
 let pendingPickerVal = '';
 document.getElementById('colorPicker')?.addEventListener('input', e => {
+  if (!(e.target instanceof HTMLInputElement)) return;
   pendingPickerVal = e.target.value;
   if (pickerRaf) return;
   pickerRaf = requestAnimationFrame(() => {
@@ -75,6 +76,8 @@ document.getElementById('colorPicker')?.addEventListener('input', e => {
     setAccent(pendingPickerVal);
   });
 });
-document.querySelectorAll('.swatch').forEach(s =>
-  s.addEventListener('click', () => setAccent(s.dataset.color))
-);
+document.querySelectorAll('.swatch').forEach(s => {
+  if (s instanceof HTMLElement) {
+    s.addEventListener('click', () => setAccent(s.dataset.color));
+  }
+});

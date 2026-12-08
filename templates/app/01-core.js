@@ -6,7 +6,7 @@ export const body = document.body;
 export const article = document.getElementById('article');
 export const toc = document.getElementById('toc');
 export const sidebar = document.getElementById('sidebar');
-export const search = document.getElementById('search');
+export const search = /** @type {HTMLInputElement | null} */ (document.getElementById('search'));
 export const count = document.getElementById('searchCount');
 export const noResults = document.getElementById('noResults');
 export const settings = document.getElementById('settings');
@@ -101,7 +101,7 @@ export function getSectionLabel(id) {
   const el = document.getElementById(id);
   if (el) {
     const text = [...el.childNodes]
-      .filter(n => !n.classList?.contains('heading-anchor'))
+      .filter(n => !(n instanceof Element && n.classList.contains('heading-anchor')))
       .map(n => n.textContent)
       .join('')
       .trim();
@@ -157,11 +157,11 @@ export function highlightJumpTarget(target) {
   if (!target) return;
   let el = null;
   if (typeof target === 'string') {
-    el = target === '__doc-title__' ? (article.querySelector('.hero h1') || article.querySelector('.hero')) : document.getElementById(target);
+    el = target === '__doc-title__' ? (article?.querySelector('.hero h1') || article?.querySelector('.hero')) : document.getElementById(target);
   } else if (target instanceof Element) {
     el = target;
   }
-  if (el) {
+  if (el instanceof HTMLElement) {
     el.classList.remove('is-jump-returned');
     void el.offsetWidth; // trigger reflow
     el.classList.add('is-jump-returned');
@@ -336,7 +336,7 @@ export function setAccent(hex, isInitial = false) {
   const dark = darkenHex(hex);
   const [targetH, targetS, targetL] = hexToHsl(hex);
   
-  const favicon = document.getElementById('dynamicFavicon');
+  const favicon = /** @type {HTMLLinkElement | null} */ (document.getElementById('dynamicFavicon'));
   // Update dynamic favicon only if not initial matching static HTML, or when actively changed
   if (favicon) {
     if (faviconTmpl.startsWith('data:')) {
@@ -416,10 +416,11 @@ export function setAccent(hex, isInitial = false) {
   if (!isInitial) {
     store.set('mdd-accent', hex);
   }
-  const picker = document.getElementById('colorPicker');
+  const picker = /** @type {HTMLInputElement | null} */ (document.getElementById('colorPicker'));
   if (picker) picker.value = hex;
   document.querySelectorAll('.swatch').forEach(s => {
-    const isMatch = s.dataset.color.toLowerCase() === hex.toLowerCase();
+    if (!(s instanceof HTMLElement)) return;
+    const isMatch = (s.dataset.color || '').toLowerCase() === hex.toLowerCase();
     s.classList.toggle('active', isMatch);
     s.setAttribute('aria-pressed', String(isMatch));
   });
@@ -467,7 +468,7 @@ if (mirrorBlocks.length > 0) {
   }
 } else {
   if (modeSwitch) modeSwitch.style.display = 'none';
-  const mirrorSettingRow = document.querySelector('.mirror-setting-row');
+  const mirrorSettingRow = /** @type {HTMLElement | null} */ (document.querySelector('.mirror-setting-row'));
   if (mirrorSettingRow) mirrorSettingRow.style.display = 'none';
 }
 

@@ -35,7 +35,7 @@ describe('TOC click handler', () => {
   });
 
   test('uses event delegation with closest("a[data-target]")', () => {
-    expect(js).toMatch(/event\.target\.closest\(["']a\[data-target\]["']\)/);
+    expect(js).toMatch(/(?:evTarget\?\.|event\.target\.)closest\(["']a\[data-target\]["']\)/);
   });
 });
 
@@ -366,7 +366,7 @@ describe('Section title heading anchors', () => {
   });
 
   test('heading anchor click handler scrolls smoothly to target and updates active state', () => {
-    expect(js).toMatch(/article\.addEventListener\(["']click["'][\s\S]*?event\.target\.closest\(["']\.heading-anchor["']\)/);
+    expect(js).toMatch(/article\.addEventListener\(["']click["'][\s\S]*?(?:evTarget\?\.|event\.target\.)closest\(["']\.heading-anchor["']\)/);
     expect(js).toMatch(/heading\.scrollIntoView\(\{\s*behavior,\s*block:\s*["']start["']\s*\}\)/);
     expect(js).toMatch(/window\.scrollTo\(\{\s*top:\s*0,\s*behavior\s*\}\)/);
     expect(js).toMatch(/setActive\(/);

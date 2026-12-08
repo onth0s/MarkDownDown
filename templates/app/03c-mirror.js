@@ -1,31 +1,14 @@
 import { body, article, mirrorBlocks, setMode, downloadBlob, closeAllPopovers, scrollBehavior } from './01-core.js';
 import { slugify } from '../../src/util/slugify.ts';
-
-const AUDIT_STATUS_META = {
-  understood: {
-    statusText: "✓ Aligned: Author's distinction understood.",
-    statusClass: 'mirror-audit-status aligned',
-    exportLabel: "✓ Author's distinction understood",
-  },
-  misread: {
-    statusText: "↻ Clarified: Initial reading corrected upon seeing author's distinction.",
-    statusClass: 'mirror-audit-status misread',
-    exportLabel: '↻ Misread initially, now clear',
-  },
-  disagree: {
-    statusText: '⚡ Premise Noted: Conceptual distinction understood; underlying premise contested.',
-    statusClass: 'mirror-audit-status disagree',
-    exportLabel: '⚡ Understood, but premise contested',
-  },
-};
-
-function applyAuditStatus(statusEl, action) {
-  const meta = AUDIT_STATUS_META[action];
-  if (!statusEl || !meta) return;
-  statusEl.hidden = false;
-  statusEl.textContent = meta.statusText;
-  statusEl.className = meta.statusClass;
-}
+import {
+  AUDIT_STATUS_META,
+  applyAuditStatus,
+  getMirrorStorageKey,
+  getMirrorState,
+  saveMirrorState,
+  createReaderNoteItem,
+  updateProbeOutcome,
+} from './03c-mirror-store.js';
 
 // ── Mirror Mode Controls & State Persistence ────────────────────────────────
 const modeReadBtn = document.getElementById('modeReadBtn');
@@ -48,103 +31,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-function getMirrorStorageKey() {
-  return `mdd_mirror_${location.pathname}`;
-}
-
-function toSafeRecord(val) {
-  const out = Object.create(null);
-  if (!val || typeof val !== 'object' || Array.isArray(val)) return out;
-  for (const key of Object.keys(val)) {
-    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
-    out[key] = val[key];
-  }
-  return out;
-}
-
-function getMirrorState() {
-  try {
-    const raw = localStorage.getItem(getMirrorStorageKey());
-    const data = raw ? JSON.parse(raw) : null;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      return { probes: Object.create(null), notes: Object.create(null) };
-    }
-    return { probes: toSafeRecord(data.probes), notes: toSafeRecord(data.notes) };
-  } catch (_) {
-    return { probes: Object.create(null), notes: Object.create(null) };
-  }
-}
-
-function saveMirrorState(state) {
-  try {
-    localStorage.setItem(getMirrorStorageKey(), JSON.stringify(state));
-  } catch (_) {}
-}
-
-function createReaderNoteItem(mirrorId, note) {
-  const li = document.createElement('li');
-  li.className = 'mirror-reader-note-item';
-  li.dataset.noteId = note.id;
-
-  const span = document.createElement('span');
-  span.className = 'mirror-reader-note-text';
-  span.textContent = note.text;
-
-  const delBtn = document.createElement('button');
-  delBtn.type = 'button';
-  delBtn.className = 'mirror-reader-note-del';
-  delBtn.title = 'Delete note';
-  delBtn.setAttribute('aria-label', 'Delete note');
-  delBtn.textContent = '×';
-
-  li.appendChild(span);
-  li.appendChild(delBtn);
-  return li;
-}
-
-function updateProbeOutcome(probeCard, selectedVal) {
-  const outcomeEl = probeCard.querySelector('.mirror-probe-outcome');
-  const badgeEl = probeCard.querySelector('.mirror-outcome-badge');
-  if (!outcomeEl || !badgeEl) return { outcome: 'unanswered', aligned: false };
-
-  outcomeEl.hidden = false;
-  if (typeof selectedVal !== 'number' || selectedVal < 0) {
-    badgeEl.textContent = 'ℹ Reference View: No option selected.';
-    badgeEl.className = 'mirror-outcome-badge neutral';
-    probeCard.querySelectorAll('.mirror-outcome-exp-item').forEach(el => { el.hidden = true; });
-    return { outcome: 'unanswered', aligned: false };
-  }
-
-  const radio = probeCard.querySelector(`input[type="radio"][value="${selectedVal}"]`);
-  const isAligned = radio ? radio.dataset.aligned === 'true' : false;
-
-  if (isAligned) {
-    badgeEl.textContent = "✓ Aligned with Author's Meaning";
-    badgeEl.className = 'mirror-outcome-badge matched';
-  } else {
-    badgeEl.textContent = '⚡ Divergence Detected';
-    badgeEl.className = 'mirror-outcome-badge diverged';
-  }
-
-  let hasExp = false;
-  probeCard.querySelectorAll('.mirror-outcome-exp-item').forEach(el => {
-    const isTarget = el.dataset.optIdx === String(selectedVal);
-    el.hidden = !isTarget;
-    if (isTarget) hasExp = true;
-  });
-
-  const expContainer = probeCard.querySelector('.mirror-outcome-explanations');
-  if (expContainer) {
-    expContainer.hidden = !hasExp;
-  }
-
-  return { outcome: isAligned ? 'matched' : 'diverged', aligned: isAligned };
-}
-
 // Delegated event listener for mirror block interactions
-article.addEventListener('click', (e) => {
+article?.addEventListener('click', (e) => {
+  const target = e.target instanceof Element ? e.target : null;
+  if (!target) return;
+
   // 0a. Subtle gutter dot anchor in Read Mode
-  const dot = e.target.closest('.mirror-anchor-dot');
+  const dot = /** @type {HTMLElement | null} */ (target.closest('.mirror-anchor-dot'));
   if (dot) {
     e.preventDefault();
     const mirrorId = dot.dataset.mirrorTarget || (dot.getAttribute('href') || '').replace(/^#/, '');
@@ -158,7 +51,7 @@ article.addEventListener('click', (e) => {
   }
 
   // 0b. Target locator jump button in Mirror card header
-  const locator = e.target.closest('.mirror-target-locator');
+  const locator = /** @type {HTMLElement | null} */ (target.closest('.mirror-target-locator'));
   if (locator) {
     e.preventDefault();
     const targetId = locator.dataset.targetId || (locator.getAttribute('href') || '').replace(/^#/, '');
@@ -174,7 +67,7 @@ article.addEventListener('click', (e) => {
   }
 
   // 1. Margin pill toggle in Read Mode
-  const pill = e.target.closest('.mirror-margin-pill');
+  const pill = target.closest('.mirror-margin-pill');
   if (pill) {
     e.preventDefault();
     const block = pill.closest('.mirror-block');
@@ -186,7 +79,7 @@ article.addEventListener('click', (e) => {
   }
 
   // 2. Card close button in peek view
-  const closeBtn = e.target.closest('.mirror-card-close-btn');
+  const closeBtn = target.closest('.mirror-card-close-btn');
   if (closeBtn) {
     e.preventDefault();
     const block = closeBtn.closest('.mirror-block');
@@ -197,17 +90,17 @@ article.addEventListener('click', (e) => {
   }
 
   // 3. Probe evaluation button
-  const evalBtn = e.target.closest('.mirror-eval-btn');
+  const evalBtn = target.closest('.mirror-eval-btn');
   if (evalBtn) {
     e.preventDefault();
-    const probeCard = evalBtn.closest('.mirror-probe-card');
+    const probeCard = /** @type {HTMLElement | null} */ (evalBtn.closest('.mirror-probe-card'));
     if (!probeCard) return;
     const probeId = probeCard.dataset.probeId || probeCard.id;
     const reveal = probeCard.querySelector('.mirror-probe-reveal');
-    if (reveal) {
+    if (reveal instanceof HTMLElement) {
       reveal.hidden = false;
     }
-    const selectedRadio = probeCard.querySelector('input[type="radio"]:checked');
+    const selectedRadio = /** @type {HTMLInputElement | null} */ (probeCard.querySelector('input[type="radio"]:checked'));
     const selectedVal = selectedRadio ? Number(selectedRadio.value) : -1;
     const { outcome } = updateProbeOutcome(probeCard, selectedVal);
 
@@ -224,10 +117,10 @@ article.addEventListener('click', (e) => {
   }
 
   // 4. Self-audit buttons (Understood vs Misread vs Disagree)
-  const auditBtn = e.target.closest('.mirror-audit-btn');
+  const auditBtn = /** @type {HTMLElement | null} */ (target.closest('.mirror-audit-btn'));
   if (auditBtn) {
     e.preventDefault();
-    const probeCard = auditBtn.closest('.mirror-probe-card');
+    const probeCard = /** @type {HTMLElement | null} */ (auditBtn.closest('.mirror-probe-card'));
     if (!probeCard) return;
     const probeId = auditBtn.dataset.probe || probeCard.dataset.probeId || probeCard.id;
     const action = auditBtn.dataset.action;
@@ -249,32 +142,32 @@ article.addEventListener('click', (e) => {
   }
 
   // 5. Reader notes toggle button
-  const toggleBtn = e.target.closest('.mirror-reader-toggle-btn');
+  const toggleBtn = target.closest('.mirror-reader-toggle-btn');
   if (toggleBtn) {
     e.preventDefault();
     const section = toggleBtn.closest('.mirror-reader-section');
     if (!section) return;
     const bodyEl = section.querySelector('.mirror-reader-body');
-    if (!bodyEl) return;
+    if (!(bodyEl instanceof HTMLElement)) return;
     const isClosed = bodyEl.hidden;
     bodyEl.hidden = !isClosed;
     toggleBtn.setAttribute('aria-expanded', String(isClosed));
     toggleBtn.textContent = isClosed ? '− Cancel' : '+ Add Question';
     if (isClosed) {
       const input = bodyEl.querySelector('.mirror-reader-input');
-      if (input) input.focus();
+      if (input instanceof HTMLElement) input.focus();
     }
     return;
   }
 
   // 6. Reader notes submit button
-  const submitBtn = e.target.closest('.mirror-reader-submit-btn');
+  const submitBtn = target.closest('.mirror-reader-submit-btn');
   if (submitBtn) {
     e.preventDefault();
-    const section = submitBtn.closest('.mirror-reader-section');
+    const section = /** @type {HTMLElement | null} */ (submitBtn.closest('.mirror-reader-section'));
     if (!section) return;
     const mirrorId = section.dataset.parentMirror || section.closest('.mirror-block')?.id;
-    const input = section.querySelector('.mirror-reader-input');
+    const input = /** @type {HTMLInputElement | HTMLTextAreaElement | null} */ (section.querySelector('.mirror-reader-input'));
     const text = input ? input.value.trim() : '';
     if (!text || !mirrorId) return;
 
@@ -297,7 +190,7 @@ article.addEventListener('click', (e) => {
 
     input.value = '';
     const bodyEl = section.querySelector('.mirror-reader-body');
-    if (bodyEl) bodyEl.hidden = true;
+    if (bodyEl instanceof HTMLElement) bodyEl.hidden = true;
     const toggle = section.querySelector('.mirror-reader-toggle-btn');
     if (toggle) {
       toggle.setAttribute('aria-expanded', 'false');
@@ -307,11 +200,11 @@ article.addEventListener('click', (e) => {
   }
 
   // 7. Reader note delete button
-  const delBtn = e.target.closest('.mirror-reader-note-del');
+  const delBtn = target.closest('.mirror-reader-note-del');
   if (delBtn) {
     e.preventDefault();
-    const item = delBtn.closest('.mirror-reader-note-item');
-    const section = delBtn.closest('.mirror-reader-section');
+    const item = /** @type {HTMLElement | null} */ (delBtn.closest('.mirror-reader-note-item'));
+    const section = /** @type {HTMLElement | null} */ (delBtn.closest('.mirror-reader-section'));
     if (!item || !section) return;
     const noteId = item.dataset.noteId;
     const mirrorId = section.dataset.parentMirror || section.closest('.mirror-block')?.id;
@@ -328,10 +221,11 @@ article.addEventListener('click', (e) => {
 });
 
 // Radio change listener for probe options
-article.addEventListener('change', (e) => {
-  const radio = e.target.closest('.mirror-probe-card input[type="radio"]');
+article?.addEventListener('change', (e) => {
+  const target = e.target instanceof Element ? e.target : null;
+  const radio = /** @type {HTMLInputElement | null} */ (target?.closest('.mirror-probe-card input[type="radio"]') ?? null);
   if (radio) {
-    const probeCard = radio.closest('.mirror-probe-card');
+    const probeCard = /** @type {HTMLElement | null} */ (radio.closest('.mirror-probe-card'));
     if (!probeCard) return;
     const probeId = probeCard.dataset.probeId || probeCard.id;
     const val = Number(radio.value);
@@ -340,7 +234,7 @@ article.addEventListener('change', (e) => {
     state.probes[probeId].selectedOption = val;
 
     const reveal = probeCard.querySelector('.mirror-probe-reveal');
-    if (reveal && !reveal.hidden) {
+    if (reveal instanceof HTMLElement && !reveal.hidden) {
       const { outcome } = updateProbeOutcome(probeCard, val);
       state.probes[probeId].outcome = outcome;
     }
@@ -358,14 +252,14 @@ if (resetMirrorBtn) {
 
     // Reset probe cards
     document.querySelectorAll('.mirror-probe-card').forEach(card => {
-      card.querySelectorAll('input[type="radio"]').forEach(r => { r.checked = false; });
+      card.querySelectorAll('input[type="radio"]').forEach(r => { if (r instanceof HTMLInputElement) r.checked = false; });
       const reveal = card.querySelector('.mirror-probe-reveal');
-      if (reveal) reveal.hidden = true;
+      if (reveal instanceof HTMLElement) reveal.hidden = true;
       const outcome = card.querySelector('.mirror-probe-outcome');
-      if (outcome) outcome.hidden = true;
+      if (outcome instanceof HTMLElement) outcome.hidden = true;
       card.querySelectorAll('.mirror-audit-btn').forEach(b => b.classList.remove('active'));
       const statusEl = card.querySelector('.mirror-audit-status');
-      if (statusEl) {
+      if (statusEl instanceof HTMLElement) {
         statusEl.hidden = true;
         statusEl.textContent = '';
       }
@@ -392,11 +286,11 @@ function initMirrorState() {
       if (!probeCard) continue;
       if (Number.isInteger(pState.selectedOption) && pState.selectedOption >= 0) {
         const radio = probeCard.querySelector(`input[type="radio"][value="${pState.selectedOption}"]`);
-        if (radio) radio.checked = true;
+        if (radio instanceof HTMLInputElement) radio.checked = true;
       }
       if (pState.revealed) {
         const revealEl = probeCard.querySelector('.mirror-probe-reveal');
-        if (revealEl) {
+        if (revealEl instanceof HTMLElement) {
           revealEl.hidden = false;
           updateProbeOutcome(probeCard, pState.selectedOption);
         }
@@ -475,10 +369,10 @@ function generateMirrorAuditMarkdown() {
     lines.push('_No semantic alignment probes found in this document._', '');
   } else {
     probeCards.forEach((card, idx) => {
-      const probeId = card.dataset.probeId || card.id;
+      const probeId = (card instanceof HTMLElement ? card.dataset.probeId : undefined) || card.id;
       const claim = card.querySelector('.mirror-probe-claim')?.textContent?.trim() || '';
       const pState = (state.probes && state.probes[probeId]) || {};
-      const parentBlock = card.closest('.mirror-block');
+      const parentBlock = /** @type {HTMLElement | null} */ (card.closest('.mirror-block'));
       const targetRef = parentBlock?.dataset?.target || parentBlock?.dataset?.targetId || '';
       const blockTitle = parentBlock?.querySelector('.mirror-card-heading')?.textContent?.trim() || `Probe #${idx + 1}`;
 
@@ -557,7 +451,7 @@ if (exportMirrorMenuBtn) {
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
-  if (activeTag === 'input' || activeTag === 'textarea' || document.activeElement?.isContentEditable) return;
+  if (activeTag === 'input' || activeTag === 'textarea' || (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable)) return;
 
   if (document.body.dataset.mode === 'mirror') {
     const blocks = Array.from(document.querySelectorAll('.mirror-block'));
@@ -594,7 +488,7 @@ document.addEventListener('keydown', (e) => {
 
       if (activeCard) {
         const radio = activeCard.querySelector(`input[type="radio"][value="${optIdx}"]`);
-        if (radio) {
+        if (radio instanceof HTMLInputElement) {
           e.preventDefault();
           radio.checked = true;
           radio.dispatchEvent(new Event('change', { bubbles: true }));

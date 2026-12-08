@@ -7,150 +7,18 @@ import {
 } from './01-core.js';
 import { setSearchMode } from './03b-sidebar.js';
 import { setActive, setTocScrollActive, doScrollUpdate } from './04-scroll-spy.js';
+import {
+  getContainerLabels,
+  sourceOffsetOf,
+  syncDiagramHighlights,
+  restoreSearchDOM,
+  highlightNode,
+} from './05a-search-highlight.js';
 
-// ── Diagram & Table Search Sync, Search Engine & Keyboard Shortcuts ─────────
-const diagramContainers = [...article.querySelectorAll('.code-wrap.diagram')];
-const tableContainers = [...article.querySelectorAll('.code-wrap.table')];
-
+// ── Search Engine & Keyboard Shortcuts ─────────────────────────────────────
 let caseSensitive = false;
 let matches = [];
 let currentMatch = -1;
-const origTextNodes = new WeakMap();
-const labelCache = new WeakMap();
-
-function getContainerLabels(container) {
-  if (container.__diagramModel?.labels) return container.__diagramModel.labels;
-  if (labelCache.has(container)) return labelCache.get(container);
-  let labels = null;
-  if (container.dataset.labels) {
-    try { labels = JSON.parse(container.dataset.labels); } catch (_) {}
-  }
-  labelCache.set(container, labels);
-  return labels;
-}
-
-function sourceOffsetOf(el, root) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let off = 0;
-  let n;
-  while ((n = walker.nextNode())) {
-    if (el.contains(n)) {
-      return off + Math.max(0, (n.nodeValue || '').indexOf(el.textContent || ''));
-    }
-    off += (n.nodeValue || '').length;
-  }
-  return -1;
-}
-
-function syncDiagramHighlights() {
-  for (const container of [...diagramContainers, ...tableContainers]) {
-    const svgs = [...container.querySelectorAll('.diagram-render svg, .table-render svg')];
-    if (!svgs.length) continue;
-    const labels = getContainerLabels(container);
-    const codeEl = container.querySelector('code');
-    const marks = [...container.querySelectorAll('mark[data-search-match="true"]')];
-
-    for (const svg of svgs) {
-      const byOrd = new Map();
-      svg.querySelectorAll('[data-label-ord]').forEach(g => {
-        const ord = Number(g.getAttribute('data-label-ord'));
-        // The renderer omits data-label-ord on unlabelled elements, but a
-        // stale artifact may still carry the old -1 sentinel. Registering it
-        // would let any match resolve to a single arbitrary element.
-        if (ord >= 0) byOrd.set(ord, g);
-        g.classList.remove('is-hit', 'is-current');
-        // Restore original child nodes in text elements if modified
-        g.querySelectorAll('text').forEach(t => {
-          const saved = origTextNodes.get(t);
-          if (saved) {
-            t.replaceChildren(...saved.map(n => n.cloneNode(true)));
-            origTextNodes.delete(t);
-          }
-        });
-      });
-
-      for (const mark of marks) {
-        const off = codeEl ? sourceOffsetOf(mark, codeEl) : -1;
-        let matchedG = null;
-
-        if (labels && off >= 0) {
-          const label = labels.find(l => off >= l.offset && off < l.offset + l.text.length);
-          if (label) matchedG = byOrd.get(label.ord);
-        }
-
-        const markText = (mark.textContent || '').trim();
-        if (!matchedG && markText.length >= 2) {
-          const lowerMark = markText.toLowerCase();
-          for (const g of byOrd.values()) {
-            const nodeText = (g.textContent || '').toLowerCase();
-            if (nodeText.includes(lowerMark)) {
-              matchedG = g;
-              break;
-            }
-          }
-        }
-
-        if (matchedG) {
-          matchedG.classList.add('is-hit');
-          const isCurrent = mark.classList.contains('search-current');
-          if (isCurrent) matchedG.classList.add('is-current');
-
-          // Highlight the exact word in the SVG text nodes using tspans
-          if (markText.length >= 1) {
-            const needle = caseSensitive ? markText : markText.toLowerCase();
-            matchedG.querySelectorAll('text').forEach(t => {
-              if (!origTextNodes.has(t)) {
-                origTextNodes.set(t, [...t.childNodes].map(n => n.cloneNode(true)));
-              }
-              // Search in plain text content for hit offsets
-              const plain = t.textContent || '';
-              const haystack = caseSensitive ? plain : plain.toLowerCase();
-              const idx = haystack.indexOf(needle);
-              if (idx >= 0) {
-                // If text node has no child tags, simple DOM replacement is safe
-                if (!t.firstElementChild) {
-                  const before = plain.slice(0, idx);
-                  const hit = plain.slice(idx, idx + needle.length);
-                  const after = plain.slice(idx + needle.length);
-                  const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-                  span.setAttribute('class', isCurrent ? 'svg-mark is-current' : 'svg-mark is-hit');
-                  span.textContent = hit;
-                  t.replaceChildren();
-                  if (before) t.appendChild(document.createTextNode(before));
-                  t.appendChild(span);
-                  if (after) t.appendChild(document.createTextNode(after));
-                } else {
-                  // For rich formatted tspans, highlight inside child text nodes to preserve styling
-                  const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
-                  let currNode;
-                  while ((currNode = walker.nextNode())) {
-                    const cText = currNode.nodeValue || '';
-                    const cHaystack = caseSensitive ? cText : cText.toLowerCase();
-                    const cIdx = cHaystack.indexOf(needle);
-                    if (cIdx >= 0) {
-                      const before = cText.slice(0, cIdx);
-                      const hit = cText.slice(cIdx, cIdx + needle.length);
-                      const after = cText.slice(cIdx + needle.length);
-                      const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-                      span.setAttribute('class', isCurrent ? 'svg-mark is-current' : 'svg-mark is-hit');
-                      span.textContent = hit;
-                      const frag = document.createDocumentFragment();
-                      if (before) frag.appendChild(document.createTextNode(before));
-                      frag.appendChild(span);
-                      if (after) frag.appendChild(document.createTextNode(after));
-                      currNode.parentNode.replaceChild(frag, currNode);
-                      break;
-                    }
-                  }
-                }
-              }
-            });
-          }
-        }
-      }
-    }
-  }
-}
 
 // ── Search engine ──────────────────────────────────────────────────────────
 const searchResultsLabel = document.createElement('div');
@@ -172,26 +40,9 @@ const searchableNodes = [...article.children].filter(el =>
 
 const navigableHeadings = headings.filter(h => h.id);
 
-function escapeRegex(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function restoreSearchDOM() {
-  searchableNodes.forEach(node => {
-    const marks = node.querySelectorAll('mark[data-search-match]');
-    if (marks.length) {
-      marks.forEach(mark => {
-        const parent = mark.parentNode;
-        if (parent) parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
-      });
-      node.normalize();
-    }
-    node.hidden = false;
-  });
-}
-
+/** @param {Node} node */
 function headingForNode(node) {
-  const ownHeading = node.nodeType === Node.ELEMENT_NODE
+  const ownHeading = node instanceof Element
     ? node.closest('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]')
     : node.parentElement?.closest('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]');
   if (ownHeading) return ownHeading;
@@ -208,54 +59,21 @@ function headingForNode(node) {
   return nearest;
 }
 
-function highlightNode(node, query) {
-  const re = new RegExp(escapeRegex(query), caseSensitive ? 'g' : 'gi');
-  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  const textNodes = [];
-  let textNode;
-  while ((textNode = walker.nextNode())) {
-    if (textNode.parentElement?.closest('svg, .heading-anchor, .katex-mathml, script, style')) continue;
-    // The mirror DSL source <pre> is hidden (display:none) and has no SVG to sync to;
-    // its visible .mirror-card content is already searchable, so skip the raw source.
-    if (textNode.parentElement?.closest('code.language-mirror')) continue;
-    textNodes.push(textNode);
-  }
-  let cnt = 0;
-  for (const text of textNodes) {
-    re.lastIndex = 0;
-    if (!re.test(text.nodeValue)) continue;
-    re.lastIndex = 0;
-    const fragment = document.createDocumentFragment();
-    let last = 0;
-    let match;
-    while ((match = re.exec(text.nodeValue)) !== null) {
-      fragment.appendChild(document.createTextNode(text.nodeValue.slice(last, match.index)));
-      const mark = document.createElement('mark');
-      mark.dataset.searchMatch = 'true';
-      mark.textContent = match[0];
-      fragment.appendChild(mark);
-      cnt++;
-      last = match.index + match[0].length;
-    }
-    fragment.appendChild(document.createTextNode(text.nodeValue.slice(last)));
-    text.replaceWith(fragment);
-  }
-  return cnt;
-}
-
 export function rebuildSearch(query) {
-  restoreSearchDOM();
+  restoreSearchDOM(searchableNodes);
   matches = [];
   currentMatch = -1;
   searchResults.replaceChildren();
+  const prevBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('prevBtn'));
+  const nextBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('nextBtn'));
   if (!query) {
     toc.hidden = false;
     searchResultsLabel.hidden = true;
     searchResults.hidden = true;
     noResults.style.display = 'none';
     count.textContent = '';
-    document.getElementById('prevBtn').disabled = true;
-    document.getElementById('nextBtn').disabled = true;
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
     return;
   }
   toc.hidden = true;
@@ -269,11 +87,11 @@ export function rebuildSearch(query) {
     const haystack = caseSensitive ? plain : plain.toLocaleLowerCase();
     const needle = caseSensitive ? query : query.toLocaleLowerCase();
     if (!haystack.includes(needle)) {
-      node.hidden = true;
+      if (node instanceof HTMLElement) node.hidden = true;
       continue;
     }
-    const found = highlightNode(node, query);
-    node.hidden = found === 0;
+    const found = highlightNode(node, query, caseSensitive);
+    if (node instanceof HTMLElement) node.hidden = found === 0;
     if (found > 0) {
       const h = node.closest('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]');
       if (h) headingMatches.add(h.id);
@@ -286,7 +104,7 @@ export function rebuildSearch(query) {
     const h = node.querySelector?.('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]')
       || (node.matches?.('h1[id],h2[id],h3[id],h4[id],h5[id],h6[id]') ? node : null);
     if (h) currentHeading = h.id;
-    if (currentHeading && headingMatches.has(currentHeading) && node.hidden) {
+    if (currentHeading && headingMatches.has(currentHeading) && node instanceof HTMLElement && node.hidden) {
       node.hidden = false;
     }
   }
@@ -325,8 +143,8 @@ export function rebuildSearch(query) {
   if (!matches.length) {
     noResults.style.display = 'block';
     count.textContent = '0 results';
-    document.getElementById('prevBtn').disabled = true;
-    document.getElementById('nextBtn').disabled = true;
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
     return;
   }
   noResults.style.display = 'none';
@@ -339,7 +157,7 @@ export function rebuildSearch(query) {
       a.href = `#${group.heading.id}`;
       a.dataset.targetId = group.heading.id;
       const headingText = [...group.heading.childNodes]
-        .filter(n => !n.classList?.contains('heading-anchor'))
+        .filter(n => !(n instanceof Element && n.classList.contains('heading-anchor')))
         .map(n => n.textContent)
         .join('')
         .trim();
@@ -357,8 +175,8 @@ export function rebuildSearch(query) {
     li.appendChild(a);
     searchResults.appendChild(li);
   }
-  document.getElementById('prevBtn').disabled = false;
-  document.getElementById('nextBtn').disabled = false;
+  if (prevBtn) prevBtn.disabled = false;
+  if (nextBtn) nextBtn.disabled = false;
   goToMatch(0);
 }
 
@@ -371,13 +189,13 @@ function updateSearchState() {
   });
   const activeHeading = matches[currentMatch]?.heading;
   searchResults.querySelectorAll('.search-result-item').forEach(link => {
-    const active = !!activeHeading && link.dataset.targetId === activeHeading.id;
+    const active = !!activeHeading && link instanceof HTMLElement && link.dataset.targetId === activeHeading.id;
     link.classList.toggle('active', active);
     if (active) {
       link.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest', inline: 'nearest' });
     }
   });
-  syncDiagramHighlights();
+  syncDiagramHighlights(caseSensitive);
 }
 
 function goToMatch(index) {
@@ -412,7 +230,8 @@ function updateClearButton() {
   clearSearchBtn.classList.toggle('visible', search.value.length > 0);
 }
 
-let searchDebounceTimer = 0;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let searchDebounceTimer;
 search.addEventListener('input', () => {
   updateClearButton();
   clearTimeout(searchDebounceTimer);
@@ -465,7 +284,8 @@ window.addEventListener('hashchange', () => {
 
 // ── Wikilink / Internal Anchor Interceptor ─────────────────────────────────
 article.addEventListener('click', (event) => {
-  const link = event.target.closest('a[href^="#"]');
+  const target = event.target instanceof Element ? event.target : null;
+  const link = target?.closest('a[href^="#"]');
   if (!link || link.classList.contains('heading-anchor')) return;
   const href = link.getAttribute('href');
   if (!href || href === '#') return;
@@ -550,7 +370,7 @@ document.addEventListener('keydown', event => {
   }
 
   const activeTag = document.activeElement?.tagName;
-  const isEditable = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || document.activeElement?.isContentEditable;
+  const isEditable = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT' || (document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable);
   if (event.key === '/' && !isEditable && document.activeElement !== search) {
     event.preventDefault();
     if (window.innerWidth <= 640) setSearchMode(true);
