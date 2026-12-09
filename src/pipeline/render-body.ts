@@ -5,11 +5,11 @@
  * mirror blocks, and .code-wrap chrome are rendered directly in rules).
  */
 import path from 'node:path';
-import type { PendingWikilink, CompileContext, MarkdownRenderEnv } from '../types.js';
-import { extractHeadings } from '../resolver/heading.js';
+import type { PendingWikilink, CompileContext } from '../types.js';
 import { extractInlineText } from '../util/inline-text.js';
 import type Token from 'markdown-it/lib/token.mjs';
 import { preParseMirrorBlocks, type MirrorStats } from '../renderer/blocks/mirror-block.js';
+import { createRenderContext } from '../parser/render-context.js';
 
 export interface RenderBodyResult {
   html: string;
@@ -18,19 +18,18 @@ export interface RenderBodyResult {
 
 export interface RenderBodyParams {
   ctx: CompileContext;
-  markdownBody: string;
   pendingLinks: PendingWikilink[];
   assetBase64Map: Map<string, string>;
-  tokens?: Token[];
+  tokens: Token[];
 }
 
 export function renderBody(params: RenderBodyParams): RenderBodyResult {
-  const { ctx, markdownBody, pendingLinks, assetBase64Map, tokens } = params;
+  const { ctx, pendingLinks, assetBase64Map, tokens } = params;
   const md = ctx.md;
   const options = ctx.options;
   const docTitle = ctx.title;
   const warnings = ctx.warnings;
-  const headings = ctx.headings;
+  const docHeadings = ctx.headings;
 
   // Build link lookup map for fast render-time access
   const linkMap = new Map<string, PendingWikilink>();
@@ -39,16 +38,14 @@ export function renderBody(params: RenderBodyParams): RenderBodyResult {
   }
 
   const inputDir = path.dirname(options.inputFile);
-  const parsedTokens = tokens ?? md.parse(markdownBody, {});
-  const docHeadings = headings ?? extractHeadings(parsedTokens);
 
   // Pre-compute nearest heading for each fence token in O(N)
   const nearestHeadingByToken = new WeakMap<Token, string>();
   let currentHeading = '';
-  for (let i = 0; i < parsedTokens.length; i++) {
-    const tok = parsedTokens[i];
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
     if (tok.type === 'heading_open') {
-      const text = extractInlineText(parsedTokens[i + 1]?.children).replace(/\s+/g, ' ').trim();
+      const text = extractInlineText(tokens[i + 1]?.children).replace(/\s+/g, ' ').trim();
       if (text) currentHeading = text;
     } else if (tok.type === 'fence' && currentHeading) {
       nearestHeadingByToken.set(tok, currentHeading);
@@ -74,14 +71,14 @@ export function renderBody(params: RenderBodyParams): RenderBodyResult {
   };
 
   const { anchorMap: mirrorAnchorMap, preParsed: mirrorPreParsed } = preParseMirrorBlocks(
-    parsedTokens,
+    tokens,
     docHeadings,
     warnings,
   );
   const mirrorStats: MirrorStats = { blocks: 0, items: 0, probes: 0 };
-  const mirrorSeenIds = new Map<string, number>();
 
-  const renderEnv: MarkdownRenderEnv = {
+  const renderCtx = createRenderContext({
+    mode: 'document',
     warnings,
     inputDir,
     options,
@@ -90,16 +87,15 @@ export function renderBody(params: RenderBodyParams): RenderBodyResult {
     outputMode: options.outputMode,
     assetBase64Map,
     md,
-    directWrapRender: true,
     tableLinkResolver,
-    mirrorAnchorMap,
-    mirrorPreParsed,
-    mirrorStats,
-    mirrorSeenIds,
+    mirror: {
+      anchorMap: mirrorAnchorMap,
+      preParsed: mirrorPreParsed,
+      stats: mirrorStats,
+    },
     nearestHeadingByToken,
-    docHeadings,
-  };
+  });
 
-  const bodyHtml = md.renderer.render(parsedTokens, md.options, renderEnv);
+  const bodyHtml = md.renderer.render(tokens, md.options, renderCtx);
   return { html: bodyHtml, mirrorStats };
 }

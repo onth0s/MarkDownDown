@@ -1,6 +1,7 @@
 import { mirrorParse } from '../src/renderer/mirror/parse.js';
 import { mirrorBuildHtml } from '../src/renderer/mirror/html.js';
 import { createMarkdownParser } from '../src/parser/markdown.js';
+import { createRenderContext } from '../src/parser/render-context.js';
 import { extractHeadings } from '../src/resolver/heading.js';
 import { preParseMirrorBlocks, type MirrorStats } from '../src/renderer/blocks/mirror-block.js';
 
@@ -85,16 +86,16 @@ describe('mirror single-pass pipeline stage', () => {
     const docHeadings = extractHeadings(tokens);
     const { anchorMap, preParsed } = preParseMirrorBlocks(tokens, docHeadings, warnings);
     const stats: MirrorStats = { blocks: 0, items: 0, probes: 0 };
-    const html = md.renderer.render(tokens, md.options, {
-      directWrapRender: true,
+    const html = md.renderer.render(tokens, md.options, createRenderContext({
+      mode: 'document',
       docTitle: 'Test Doc',
-      docHeadings,
       warnings,
-      mirrorAnchorMap: anchorMap,
-      mirrorPreParsed: preParsed,
-      mirrorStats: stats,
-      mirrorSeenIds: new Map(),
-    });
+      mirror: {
+        anchorMap,
+        preParsed,
+        stats,
+      },
+    }));
     return { html, stats };
   }
 

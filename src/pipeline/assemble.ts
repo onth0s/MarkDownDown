@@ -18,6 +18,7 @@ import { toErrorMessage } from '../util/error.js';
 import { processLogo } from '../renderer/logo.js';
 import { readOptionalTextFile } from '../util/optional-file.js';
 import { minifyCss, minifyJs } from '../util/minify.js';
+import { truncateLabel } from '../util/truncate.js';
 
 /** Recursively copy a directory, skipping dotfiles and symlinks. */
 function safeCopyDir(src: string, dest: string): void {
@@ -83,7 +84,6 @@ export interface AssembleDocumentParams {
 export function assembleDocument(params: AssembleDocumentParams): AssembledDocument {
   const { ctx, bodyHtml, mddSkeleton, mddSourceName, hasMath = true } = params;
   const options = ctx.options;
-  const meta = ctx.meta;
   const hero = ctx.hero;
   const title = ctx.title;
   const accent = ctx.accent;
@@ -96,49 +96,37 @@ export function assembleDocument(params: AssembleDocumentParams): AssembledDocum
 
   const routes: Record<string, string> = Object.create(null);
   if (title) {
-    routes['__doc-title__'] = title.length > 40 ? title.slice(0, 37) + '…' : title;
+    routes['__doc-title__'] = truncateLabel(title);
   }
   for (const h of headings) {
     if (!h.id) continue;
     const cleanText = h.text.replace(/<[^>]+>/g, '').replace(/[`*_~[\]]/g, '').trim();
-    routes[h.id] = cleanText.length > 40 ? cleanText.slice(0, 37) + '…' : cleanText;
+    routes[h.id] = truncateLabel(cleanText);
   }
 
-  const effectiveLogoPath = meta.logo ?? options.logo;
+  const effectiveLogoPath = options.logo;
   const processedLogo = processLogo(effectiveLogoPath, accent, warnings);
 
-  const effectiveBgLum = meta.bgLum ?? options.bgLum;
+  const effectiveBgLum = options.bgLum;
   const lumParams = computeLuminosityParams(effectiveBgLum);
-  const css = buildCss(accent, accentRgb, effectiveBgLum, hasMath);
-  const js = buildJs({
+  const effectiveTheme = options.theme ?? 'dark';
+  const baseCss = buildCss(accent, accentRgb, effectiveBgLum, hasMath);
+  const baseJs = buildJs({
     accent,
     routes,
     faviconTemplate: processedLogo.faviconTemplate,
-    darkBg: lumParams.darkBg,
-    darkSurface: lumParams.darkSurface,
-    darkBgMix: `${lumParams.darkBgMixPct}%`,
-    darkBgTint: `${lumParams.darkTintPct}%`,
-    darkSurfMix: `${lumParams.darkSurfaceMixPct}%`,
-    darkSurfTint: `${lumParams.darkSurfaceTintPct}%`,
-    lightBg: lumParams.lightBg,
-    lightSurface: lumParams.lightSurface,
-    lightBgMix: `${lumParams.lightBgMixPct}%`,
-    lightBgTint: `${lumParams.lightTintPct}%`,
-    lightSurfMix: `${lumParams.lightSurfaceMixPct}%`,
-    lightSurfTint: `${lumParams.lightSurfaceTintPct}%`,
-    theme: meta.theme ?? options.theme ?? 'dark',
+    palette: lumParams,
+    theme: effectiveTheme,
   });
 
-  const customCssContent = readOptionalTextFile(meta.customCss, 'custom CSS file', warnings);
-  const customJsContent = readOptionalTextFile(meta.customJs, 'custom JS file', warnings);
-
-  const effectiveTheme = meta.theme ?? options.theme ?? 'dark';
+  const customCssContent = readOptionalTextFile(options.customCss, 'custom CSS file', warnings);
+  const customJsContent = readOptionalTextFile(options.customJs, 'custom JS file', warnings);
 
   const html = assembleHtml({
     title,
     metaDescription: title,
-    css,
-    js,
+    css: baseCss,
+    js: baseJs,
     body: bodyHtml,
     hero: heroHtml,
     outputMode: options.outputMode,
@@ -154,6 +142,13 @@ export function assembleDocument(params: AssembleDocumentParams): AssembledDocum
     skeleton: mddSkeleton,
     sourceName: mddSourceName,
   });
+
+  // In split mode, prepare the exact emitted CSS/JS (with custom assets + optional minification)
+  // so build() sizeBytes matches writeOutput() on disk.
+  const rawSplitCss = customCssContent ? `${baseCss}\n${customCssContent}` : baseCss;
+  const rawSplitJs = customJsContent ? `${baseJs}\n${customJsContent}` : baseJs;
+  const css = options.outputMode === 'split' && options.minify === true ? minifyCss(rawSplitCss) : rawSplitCss;
+  const js = options.outputMode === 'split' && options.minify === true ? minifyJs(rawSplitJs) : rawSplitJs;
 
   const outFile = options.outputPath.endsWith('.html')
     ? options.outputPath
@@ -190,17 +185,13 @@ export function writeOutput(
     const htmlPath = path.join(outDir, `${stem}.html`);
     const cssPath = path.join(outDir, 'style.css');
     const jsPath = path.join(outDir, 'app.js');
-    const rawCss = assembled.customCssContent ? `${assembled.css}\n${assembled.customCssContent}` : assembled.css;
-    const rawJs = assembled.customJsContent ? `${assembled.js}\n${assembled.customJsContent}` : assembled.js;
-    const outCss = options.minify === true ? minifyCss(rawCss) : rawCss;
-    const outJs = options.minify === true ? minifyJs(rawJs) : rawJs;
     fs.writeFileSync(htmlPath, assembled.html, 'utf8');
-    fs.writeFileSync(cssPath, outCss, 'utf8');
-    fs.writeFileSync(jsPath, outJs, 'utf8');
+    fs.writeFileSync(cssPath, assembled.css, 'utf8');
+    fs.writeFileSync(jsPath, assembled.js, 'utf8');
     finalSize =
       Buffer.byteLength(assembled.html, 'utf8') +
-      Buffer.byteLength(outCss, 'utf8') +
-      Buffer.byteLength(outJs, 'utf8');
+      Buffer.byteLength(assembled.css, 'utf8') +
+      Buffer.byteLength(assembled.js, 'utf8');
 
     if (fs.existsSync(assetsDir)) {
       const destAssets = path.join(outDir, 'assets');

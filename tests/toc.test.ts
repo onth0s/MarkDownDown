@@ -1,7 +1,7 @@
 import { buildJs } from '../src/renderer/js.js';
 import { buildCss } from '../src/renderer/css.js';
 
-const js = buildJs('#3b82f6');
+const js = buildJs({ accent: '#3b82f6' });
 const css = buildCss('#3b82f6', '59,130,246');
 
 // ── TOC click handler ──────────────────────────────────────────────────────

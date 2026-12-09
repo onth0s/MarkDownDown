@@ -32,7 +32,7 @@ describe('responsive CSS and inline KaTeX invariants', () => {
   });
 
   test('renders fitInlineMath runtime promotion with resize and fonts.ready hooks', () => {
-    const js = buildJs('#3b82f6');
+    const js = buildJs({ accent: '#3b82f6' });
     expect(js).toContain('fitInlineMath');
     expect(js).toContain('katex--overflow');
     expect(js).toContain('document.fonts.ready');

@@ -6,8 +6,9 @@ import type MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { Options } from 'markdown-it';
 import { parseTitleDirective } from '../util/fence.js';
+import { parseFenceInfo } from '../util/fence-info.js';
 import { escHtml } from '../util/escape.js';
-import type { MarkdownRenderEnv } from '../types.js';
+import { getRenderContext } from './render-context.js';
 import { renderDiagramCodeWrap } from '../renderer/blocks/diagram-block.js';
 import { renderTableCodeWrap } from '../renderer/blocks/table-block.js';
 import { renderMirrorCodeWrap } from '../renderer/blocks/mirror-block.js';
@@ -40,24 +41,21 @@ export function customFencesPlugin(md: MarkdownIt, blocks: FenceBlock[] = DEFAUL
     self: MarkdownIt['renderer']
   ): string => {
     const token = tokens[idx];
-    const infoWords = token.info.trim().split(/\s+/);
-    const kind = infoWords[0]?.toLowerCase() ?? '';
-    const renderEnv = env as MarkdownRenderEnv | undefined;
+    const parsedInfo = parseFenceInfo(token.info);
+    const ctx = getRenderContext(env);
 
-    const matchedBlock = blocks.find((b) => b.kind === kind || (b.aliases && b.aliases.includes(kind)));
+    const matchedBlock = blocks.find((b) => b.kind === parsedInfo.rawKind || (b.aliases && b.aliases.includes(parsedInfo.rawKind)));
     if (!matchedBlock) {
       const rendered = defaultFence(tokens, idx, options, env, self);
-      if (renderEnv?.directWrapRender) {
+      if (ctx.mode === 'document') {
         return `<div class="code-wrap"><button class="copy-btn" type="button">Copy</button>${rendered}</div>`;
       }
       return rendered;
     }
 
-    const arg = infoWords[1]?.toUpperCase() ?? '';
-    const dirStr = /^(TB|TD|BT|LR|RL)$/i.test(arg) ? arg : '';
+    const dirStr = parsedInfo.direction;
     const dirAttr = dirStr ? ` data-direction="${dirStr}"` : '';
-    const rawSubkind = infoWords[1]?.toLowerCase() ?? '';
-    const validSubkind = matchedBlock.kind === 'mirror' && /^[a-z0-9_-]+$/.test(rawSubkind) ? rawSubkind : '';
+    const validSubkind = matchedBlock.kind === 'mirror' ? parsedInfo.subkind : '';
     const subkindAttr = validSubkind ? ` data-subkind="${escHtml(validSubkind)}"` : '';
 
     const { title, body } = parseTitleDirective(token.content);
@@ -66,59 +64,49 @@ export function customFencesPlugin(md: MarkdownIt, blocks: FenceBlock[] = DEFAUL
     const rawFence = `\`\`\`${token.info.trim()}\n${token.content.endsWith('\n') ? token.content : token.content + '\n'}\`\`\``;
     const safeRaw = escHtml(rawFence).replace(/\r?\n/g, '&#10;');
 
-    if (renderEnv?.directWrapRender) {
-      const warnings = renderEnv.warnings ?? [];
-      const docTitle = renderEnv.docTitle ?? '';
-      if (matchedBlock.kind === 'diagram' && !renderEnv.options?.noDiagrams) {
-        const fallbackTitle = renderEnv.nearestHeadingByToken?.get(token) || docTitle;
+    if (ctx.mode === 'document') {
+      if (matchedBlock.kind === 'diagram' && !ctx.options?.noDiagrams) {
+        const fallbackTitle = ctx.nearestHeadingByToken.get(token) || ctx.docTitle;
         const rendered = renderDiagramCodeWrap({
           rawCode: body,
           titleAttr: title,
           dirAttr: dirStr,
           safeRawAttr: safeRaw,
           fallbackTitle,
-          warnings,
+          warnings: ctx.warnings,
           includeChrome: true,
         });
         if (rendered) return rendered + '\n';
-      } else if (matchedBlock.kind === 'table' && !renderEnv.options?.noTables) {
+      } else if (matchedBlock.kind === 'table' && !ctx.options?.noTables) {
         const rendered = renderTableCodeWrap({
           rawCode: body,
           titleAttr: title,
           safeRawAttr: safeRaw,
-          docTitle,
-          warnings,
-          linkResolver: renderEnv.tableLinkResolver,
+          docTitle: ctx.docTitle,
+          warnings: ctx.warnings,
+          linkResolver: ctx.tableLinkResolver,
           includeChrome: true,
         });
         if (rendered) return rendered + '\n';
       } else if (matchedBlock.kind === 'mirror') {
-        const preParsed = renderEnv.mirrorPreParsed?.get(token);
-        if (renderEnv.mirrorPreParsed && !preParsed) {
-          // Pre-parse failed or block was empty; fall through to fallback
-        } else {
-          const seenIds = renderEnv.mirrorSeenIds ?? new Map<string, number>();
-          const anchorMap = renderEnv.mirrorAnchorMap ?? new Map<string, { mirrorId: string; title: string }>();
-          const stats = renderEnv.mirrorStats ?? { blocks: 0, items: 0, probes: 0 };
+        const preParsed = ctx.mirror.preParsed.get(token);
+        if (preParsed) {
           const rendered = renderMirrorCodeWrap({
             rawCode: body,
             titleAttr: title,
             subkindAttr: validSubkind,
             safeRawAttr: safeRaw,
-            docTitle,
-            docHeadings: renderEnv.docHeadings ?? [],
-            warnings,
-            seenIds,
-            anchorMap,
-            stats,
-            renderInline: (text: string) => md.renderInline(text, renderEnv),
+            docTitle: ctx.docTitle,
+            warnings: ctx.warnings,
+            stats: ctx.mirror.stats,
+            renderInline: (text: string) => md.renderInline(text, ctx),
             preParsed,
           });
           if (rendered) return rendered + '\n';
         }
       }
 
-      // Fallback for skipped/empty custom fences in directWrapRender mode
+      // Fallback for skipped/empty custom fences in document mode
       const fallbackCopy = matchedBlock.kind === 'mirror' ? '' : '<button class="copy-btn" type="button">Copy</button>';
       return (
         `<div class="code-wrap ${matchedBlock.kind}" data-title="${safeTitle}"${dirAttr}${subkindAttr} data-raw="${safeRaw}">` +

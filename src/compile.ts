@@ -15,8 +15,7 @@ import { resolveLinks } from './pipeline/resolve-links.js';
 import { renderBody } from './pipeline/render-body.js';
 import { assembleDocument, writeOutput, type AssembledDocument } from './pipeline/assemble.js';
 import { buildSkeleton } from './renderer/skeleton/index.js';
-import { isValidHex, formatHexWithHash } from './util/color.js';
-import { CompileError } from './util/error.js';
+import { resolveSettings } from './pipeline/settings.js';
 
 export interface BuildResult extends CompileResult {
   assembled: AssembledDocument;
@@ -37,19 +36,16 @@ export function build(options: Options): BuildResult {
   const rawSource = stitched.source;
   warnings.push(...stitched.warnings);
 
-  // 2. Frontmatter
+  // 2. Frontmatter & merged settings
   const { meta, hero, body: markdownBody, warnings: fmWarnings } = parseFrontmatter(
     rawSource,
     inputDir,
     options.allowExternalPaths === true,
   );
   warnings.push(...fmWarnings);
-  const rawAccent = meta.accent ?? options.accent;
-  if (!isValidHex(rawAccent)) {
-    throw new CompileError(`Invalid accent color "${rawAccent}". Must be a valid 3- or 6-digit hex color (e.g. #3b82f6)`);
-  }
-  const accent = formatHexWithHash(rawAccent);
-  const assetsDir = meta.assetsDir ?? options.assetsDir;
+  const resolvedOptions = resolveSettings(options, meta);
+  const accent = resolvedOptions.accent;
+  const assetsDir = resolvedOptions.assetsDir;
 
   // 3. Lex
   const md = createMarkdownParser();
@@ -64,7 +60,6 @@ export function build(options: Options): BuildResult {
   const title = meta.title ?? (firstH1 ? firstH1.text : options.title);
 
   // 5. Construct unified compile context
-  const resolvedOptions: Options = { ...options, accent };
   const ctx: CompileContext = {
     options: resolvedOptions,
     meta,
@@ -83,7 +78,6 @@ export function build(options: Options): BuildResult {
   // 7. Render body HTML
   const { html: bodyHtml, mirrorStats } = renderBody({
     ctx,
-    markdownBody,
     pendingLinks,
     assetBase64Map,
     tokens,
@@ -115,9 +109,7 @@ export function build(options: Options): BuildResult {
     ? Buffer.byteLength(assembled.html, 'utf8')
     : Buffer.byteLength(assembled.html, 'utf8') +
       Buffer.byteLength(assembled.css, 'utf8') +
-      Buffer.byteLength(assembled.js, 'utf8') +
-      Buffer.byteLength(assembled.customCssContent ?? '', 'utf8') +
-      Buffer.byteLength(assembled.customJsContent ?? '', 'utf8');
+      Buffer.byteLength(assembled.js, 'utf8');
 
   return {
     html: assembled.html,
@@ -143,12 +135,10 @@ export function build(options: Options): BuildResult {
 /**
  * Builds the document and writes all outputs to disk.
  */
-export function compileToDisk(options: Options): CompileResult {
+export function compile(options: Options): CompileResult {
   const built = build(options);
-  const finalSize = writeOutput({ ...options, accent: built.stats?.accent ?? options.accent }, built.assembled, built.assetsDir, built.warnings);
-  if (built.stats) {
-    built.stats.sizeBytes = finalSize;
-  }
+  const finalSize = writeOutput({ ...options, accent: built.stats.accent }, built.assembled, built.assetsDir, built.warnings);
+  built.stats.sizeBytes = finalSize;
   return {
     html: built.html,
     warnings: built.warnings,
@@ -156,9 +146,5 @@ export function compileToDisk(options: Options): CompileResult {
   };
 }
 
-/**
- * Default compile entry point, compiles and writes to disk.
- */
-export function compile(options: Options): CompileResult {
-  return compileToDisk(options);
-}
+/** @deprecated Use `compile()` instead. */
+export const compileToDisk = compile;

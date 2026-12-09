@@ -1,5 +1,4 @@
 import type MarkdownIt from 'markdown-it';
-import type Token from 'markdown-it/lib/token.mjs';
 
 /** Background luminosity configuration for dark/light themes */
 export interface BgLum {
@@ -106,7 +105,7 @@ export interface CompileResult {
   /** Any warnings accumulated during compilation */
   warnings: string[];
   /** Document statistics */
-    stats?: {
+  stats: {
     sections: number;
     wikilinks: number;
     frontmatterKeys: number;
@@ -194,28 +193,6 @@ export interface PendingWikilink {
 export type FrontmatterMeta = Partial<
   Pick<Options, 'title' | 'author' | 'assetsDir' | 'accent' | 'theme' | 'customCss' | 'customJs' | 'logo' | 'bgLum'>
 >;
-
-/** Typed environment passed to markdown-it parse/render calls */
-export interface MarkdownRenderEnv {
-  warnings?: string[];
-  inputDir?: string;
-  options?: Options;
-  docTitle?: string;
-  linkMap?: Map<string, PendingWikilink>;
-  outputMode?: 'single' | 'split';
-  assetBase64Map?: Map<string, string>;
-  md?: MarkdownIt;
-  wikilinkDepth?: number;
-  seenSlugs?: Map<string, number>;
-  directWrapRender?: boolean;
-  tableLinkResolver?: (target: string, display: string) => { href: string } | null;
-  mirrorAnchorMap?: Map<string, { mirrorId: string; title: string }>;
-  mirrorPreParsed?: WeakMap<Token, { model: MirrorBlockModel; titleAttr: string; subkindAttr: string }>;
-  mirrorStats?: { blocks: number; items: number; probes: number };
-  mirrorSeenIds?: Map<string, number>;
-  nearestHeadingByToken?: WeakMap<Token, string>;
-  docHeadings?: Heading[];
-}
 
 /** Unified compilation context passed across pipeline stages */
 export interface CompileContext {

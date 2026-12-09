@@ -28,11 +28,7 @@ describe('renderer / CSS & JS builders', () => {
     expect(cssBlack).toContain('--accent-fg: #ffffff;');
   });
 
-  test('buildJs accepts string accent and options object', () => {
-    const jsFromStr = buildJs('#3b82f6');
-    expect(jsFromStr).toContain('#3b82f6');
-    expect(jsFromStr).not.toContain('__ACCENT__');
-
+  test('buildJs accepts options object', () => {
     const jsFromOpts = buildJs({
       accent: '#ef4444',
       routes: { intro: 'Introduction' },
@@ -45,20 +41,20 @@ describe('renderer / CSS & JS builders', () => {
   });
 
   test('buildJs includes search reset and history push on heading anchor click', () => {
-    const js = buildJs('#3b82f6');
+    const js = buildJs({ accent: '#3b82f6' });
     expect(js).toMatch(/const currentSearch = search \? search\.value\.trim\(\) : ['"]['"]/);
     expect(js).toContain('backStack.push({');
     expect(js).toContain('searchQuery: currentSearch');
   });
 
   test('buildJs search highlights inside code blocks (fenced code and inline code)', () => {
-    const js = buildJs('#3b82f6');
+    const js = buildJs({ accent: '#3b82f6' });
     // Code text must no longer be excluded from search highlight.
     expect(js).not.toMatch(/closest\(['"]code,pre,script,style['"]\)/);
   });
 
   test('buildJs search still skips mirror DSL source, script/style, svg and anchors', () => {
-    const js = buildJs('#3b82f6');
+    const js = buildJs({ accent: '#3b82f6' });
     expect(js).toMatch(/closest\(['"]svg, \.heading-anchor, \.katex-mathml, script, style['"]\)/);
     expect(js).toMatch(/closest\(['"]code\.language-mirror['"]\)/);
   });

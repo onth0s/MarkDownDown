@@ -1,18 +1,19 @@
 import { createMarkdownParser } from '../src/parser/markdown.js';
+import { createRenderContext } from '../src/parser/render-context.js';
 import { buildGraphicChrome } from '../src/renderer/blocks/chrome.js';
 
-describe('directWrapRender & buildGraphicChrome', () => {
+describe('document render mode & buildGraphicChrome', () => {
   const md = createMarkdownParser();
 
   test('wraps plain pre/code block with .code-wrap and copy button', () => {
-    const output = md.render('```js\nconsole.log("hi");\n```', { directWrapRender: true });
+    const output = md.render('```js\nconsole.log("hi");\n```', createRenderContext({ mode: 'document' }));
     expect(output).toContain('<div class="code-wrap">');
     expect(output).toContain('<button class="copy-btn"');
     expect(output).toContain('language-js');
   });
 
   test('adds copy button and download actions to diagram/table wrapper', () => {
-    const output = md.render('```diagram\nTITLE: My Diagram\nA --> B\n```', { directWrapRender: true });
+    const output = md.render('```diagram\nTITLE: My Diagram\nA --> B\n```', createRenderContext({ mode: 'document' }));
     expect(output).toContain('class="code-title-bar"');
     expect(output).toContain('My Diagram');
     expect(output).toContain('class="download-btn"');
@@ -21,7 +22,7 @@ describe('directWrapRender & buildGraphicChrome', () => {
   });
 
   test('does not add copy button to .code-wrap.mirror blocks', () => {
-    const output = md.render('```mirror qa\nQ: What is this?\nA: A test.\n```', { directWrapRender: true });
+    const output = md.render('```mirror qa\nQ: What is this?\nA: A test.\n```', createRenderContext({ mode: 'document' }));
     expect(output).toContain('class="code-wrap mirror"');
     expect(output).not.toContain('class="copy-btn"');
   });

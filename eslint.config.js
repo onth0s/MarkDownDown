@@ -64,6 +64,7 @@ export default tseslint.config(
         __ACCENT__: 'readonly',
         __THEME__: 'readonly',
         __FAVICON__: 'readonly',
+        __PALETTE__: 'readonly',
         __SKELETON_PROSE_SLOT__: 'readonly',
         __SKELETON_SKIP_RUN__: 'readonly',
         __SKELETON_SKIPPED_TAGS__: 'readonly',

@@ -1,5 +1,6 @@
 import { resolveFileLink } from '../src/util/file-link.js';
 import { createMarkdownParser } from '../src/parser/markdown.js';
+import { createRenderContext } from '../src/parser/render-context.js';
 
 describe('file-link utility and markdown parser link resolution', () => {
   test('resolveFileLink ignores non-file links', () => {
@@ -29,7 +30,7 @@ describe('file-link utility and markdown parser link resolution', () => {
     const md = createMarkdownParser();
     const warnings: string[] = [];
     const markdown = 'Check [Doc](file:///c:/nonexistent/file.ts#L42) and [Site](https://example.com).';
-    const rendered = md.render(markdown, { warnings, inputDir: process.cwd() });
+    const rendered = md.render(markdown, createRenderContext({ warnings, inputDir: process.cwd() }));
 
     expect(rendered).toContain('<a href="file:///c:/nonexistent/file.ts#L42">Doc</a>');
     expect(rendered).toContain('<a href="https://example.com">Site</a>');

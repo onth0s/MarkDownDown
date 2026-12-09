@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createMarkdownParser } from '../src/parser/markdown.js';
+import { createRenderContext } from '../src/parser/render-context.js';
 import { parseFrontmatter } from '../src/parser/frontmatter.js';
 import { processLogo } from '../src/renderer/logo.js';
 import { buildJs } from '../src/renderer/js.js';
@@ -48,9 +49,9 @@ describe('Phase 1 security & critical regressions', () => {
 
   test('mirror fences mentioning "diagram" are not rendered with graphic copy/download buttons', () => {
     const md = createMarkdownParser();
-    const out = md.render('```mirror qa\nTITLE: Diagram meaning\nQ: What is diagram table?\nA: A block.\n```', {
-      directWrapRender: true,
-    });
+    const out = md.render('```mirror qa\nTITLE: Diagram meaning\nQ: What is diagram table?\nA: A block.\n```',
+      createRenderContext({ mode: 'document' }),
+    );
     expect(out).not.toContain('download-btn');
     expect(out).not.toContain('view-toggle-btn');
     expect(out).not.toContain('class="copy-btn"');

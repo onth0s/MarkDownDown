@@ -75,7 +75,7 @@ describe('assembleDocument pure function', () => {
     const warnings: string[] = [];
     assembleDocument({
       ctx: makeContext({
-        meta: { customCss: 'nonexistent-custom.css' },
+        options: { ...baseOptions, customCss: 'nonexistent-custom.css' },
         title: 'Title',
         headings: [],
         warnings,

@@ -198,3 +198,13 @@ export function processLogo(logoPath?: string, rawAccent = DEFAULT_ACCENT, warni
     faviconHref: dataUri,
   };
 }
+
+/** Recolor non-white hex fills in an SVG asset buffer to the document accent color. */
+export function recolorLogoSvgAsset(data: Buffer, accent: string): Buffer {
+  const hex = accent.toLowerCase();
+  const svgStr = data.toString('utf8').replace(/fill=["']#[0-9a-fA-F]{3,8}["']/gi, (m) => {
+    if (m.toLowerCase().includes('#fff')) return m;
+    return `fill="${hex}"`;
+  });
+  return Buffer.from(svgStr, 'utf8');
+}

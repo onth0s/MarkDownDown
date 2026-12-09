@@ -2,10 +2,11 @@
  * Pre-parse and render ```mirror fence blocks into interactive Mirror Mode cards.
  */
 import type Token from 'markdown-it/lib/token.mjs';
-import { mirrorParse, mirrorBuildHtml, computeMirrorContentHash } from '../mirror/index.js';
+import { mirrorParse, mirrorBuildHtml, allocateMirrorId } from '../mirror/index.js';
 import { resolveHeading } from '../../resolver/heading.js';
 import { escHtml } from '../../util/escape.js';
 import { parseTitleDirective } from '../../util/fence.js';
+import { parseFenceInfo } from '../../util/fence-info.js';
 import { toErrorMessage } from '../../util/error.js';
 import type { Heading, MirrorBlockModel } from '../../types.js';
 
@@ -61,45 +62,21 @@ export function resolveMirrorTarget(
   }
 }
 
-/** Render a single mirror block directly from parsed fence data. */
+/** Render a single mirror block directly from pre-parsed fence data. */
 export function renderMirrorCodeWrap(params: {
   rawCode: string;
   titleAttr: string;
   subkindAttr: string;
   safeRawAttr: string;
   docTitle: string;
-  docHeadings: Heading[];
   warnings: string[];
-  seenIds: Map<string, number>;
-  anchorMap: Map<string, { mirrorId: string; title: string }>;
   stats: MirrorStats;
   renderInline?: (text: string) => string;
-  preParsed?: PreParsedMirrorEntry;
+  preParsed: PreParsedMirrorEntry;
 }): string | null {
-  const { rawCode, titleAttr, subkindAttr, safeRawAttr, docTitle, docHeadings, warnings, seenIds, anchorMap, stats, renderInline, preParsed } = params;
+  const { rawCode, titleAttr, subkindAttr, safeRawAttr, docTitle, warnings, stats, renderInline, preParsed } = params;
   try {
-    let model: MirrorBlockModel;
-    if (preParsed) {
-      model = preParsed.model;
-    } else {
-      const hash = computeMirrorContentHash(rawCode);
-      const baseId = `mirror-${hash}`;
-      const count = seenIds.get(baseId) || 0;
-      seenIds.set(baseId, count + 1);
-      const blockId = count === 0 ? baseId : `${baseId}-${count + 1}`;
-
-      model = mirrorParse(rawCode, subkindAttr, blockId);
-      if (titleAttr && !model.title) {
-        model.title = titleAttr;
-      }
-
-      if (model.items.length === 0 && model.probes.length === 0) {
-        warnings.push(`mirror block (${model.id}): no questions or probes found, skipped render`);
-        return null;
-      }
-
-      resolveMirrorTarget(model, docHeadings, warnings, anchorMap);
-    }
+    const model = preParsed.model;
 
     stats.blocks++;
     stats.items += model.items.length;
@@ -137,16 +114,10 @@ export function preParseMirrorBlocks(
 
   for (const tok of tokens) {
     if (tok.type !== 'fence') continue;
-    const infoWords = tok.info.trim().split(/\s+/);
-    if (infoWords[0]?.toLowerCase() !== 'mirror') continue;
-    const rawSubkind = infoWords[1]?.toLowerCase() ?? '';
-    const subkind = /^[a-z0-9_-]+$/.test(rawSubkind) ? rawSubkind : '';
+    const { canonicalKind, subkind } = parseFenceInfo(tok.info);
+    if (canonicalKind !== 'mirror') continue;
     const { title, body } = parseTitleDirective(tok.content);
-    const hash = computeMirrorContentHash(body);
-    const baseId = `mirror-${hash}`;
-    const count = seenIds.get(baseId) || 0;
-    seenIds.set(baseId, count + 1);
-    const blockId = count === 0 ? baseId : `${baseId}-${count + 1}`;
+    const blockId = allocateMirrorId(body, seenIds);
     try {
       const model = mirrorParse(body, subkind, blockId);
       if (title && !model.title) model.title = title;

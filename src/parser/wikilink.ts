@@ -12,7 +12,8 @@
 import type MarkdownIt from 'markdown-it';
 import type StateInline from 'markdown-it/lib/rules_inline/state_inline.mjs';
 import { escHtml } from '../util/escape.js';
-import type { PendingWikilink, ResolvedLink } from '../types.js';
+import type { ResolvedLink } from '../types.js';
+import { getRenderContext, type RenderContext } from './render-context.js';
 
 export function wikilinkPlugin(md: MarkdownIt): void {
   md.inline.ruler.before('link', 'wikilink', wikilinkRule);
@@ -20,13 +21,11 @@ export function wikilinkPlugin(md: MarkdownIt): void {
     const tok = tokens[idx];
     const target = tok.content;
     const display = tok.info || target;
-    const linkMap = env?.linkMap as Map<string, PendingWikilink> | undefined;
-    const pw = linkMap?.get(`${target}|${display}`);
+    const ctx = getRenderContext(env);
+    const pw = ctx.linkMap.get(`${target}|${display}`);
     if (!pw?.resolution) return escHtml(`[[${target}]]`);
-    const mode = (env?.outputMode || env?.options?.outputMode || 'single') as 'single' | 'split';
-    const b64Map = env?.assetBase64Map as Map<string, string> | undefined;
-    const parser = (env?.md || md) as MarkdownIt;
-    return renderWikilinkToken(target, display, pw.resolution, mode, b64Map, parser, env);
+    const parser = ctx.md || md;
+    return renderWikilinkToken(target, display, pw.resolution, ctx.outputMode, ctx.assetBase64Map, parser, ctx);
   };
 }
 
@@ -35,14 +34,14 @@ function renderWikilinkToken(
   display: string,
   resolved: ResolvedLink,
   outputMode: 'single' | 'split',
-  assetBase64Map?: Map<string, string>,
-  md?: MarkdownIt,
-  env?: Record<string, unknown>,
+  assetBase64Map: Map<string, string>,
+  md: MarkdownIt,
+  ctx: RenderContext,
 ): string {
-  const depth = typeof env?.wikilinkDepth === 'number' ? env.wikilinkDepth : 0;
+  const depth = ctx.wikilinkDepth;
   const renderDisplay = (text: string) =>
-    md && depth < 2
-      ? md.renderInline(text, { ...(env ?? {}), wikilinkDepth: depth + 1 })
+    depth < 2
+      ? md.renderInline(text, { ...ctx, wikilinkDepth: depth + 1 })
       : escHtml(text);
 
   switch (resolved.kind) {

@@ -2,12 +2,11 @@ export * from './types.js';
 export { diagramParse } from './parse.js';
 export {
   diagramLayout,
-  validateNoNodeOverlap,
-  detectBackEdges,
-  checkBoxesOverlap,
   inscribeDiamond,
   measureNodeText,
 } from './layout.js';
+export { detectBackEdges } from './dag.js';
+export { validateNoNodeOverlap, checkBoxesOverlap } from './layout-validate.js';
 export {
   resolveGeometry,
   edgeNodeCollisions,

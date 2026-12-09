@@ -1,28 +1,19 @@
 import { hexToRgb, darkenHex, getContrastFg, hexToHsl, hslToHex } from '../../src/util/color.ts';
+import {
+  root, body, article, toc, sidebar, search, count, noResults, settings, progress, backtop,
+  headings, hasHero, mirrorBlocks,
+  navHistoryBar, navClearBtn, navBackBtn, navBackLabel, navForwardBtn, navForwardLabel,
+  setTrustedSvg, safeDecode, prefersReducedMotion, scrollBehavior, setNavOpen, downloadBlob, closeAllPopovers,
+  store, copyToClipboard,
+} from './core/dom.js';
 
-// ── Core DOM, Navigation Stack & State ──────────────────────────────────────
-export const root = document.documentElement;
-export const body = document.body;
-export const article = document.getElementById('article');
-export const toc = document.getElementById('toc');
-export const sidebar = document.getElementById('sidebar');
-export const search = /** @type {HTMLInputElement | null} */ (document.getElementById('search'));
-export const count = document.getElementById('searchCount');
-export const noResults = document.getElementById('noResults');
-export const settings = document.getElementById('settings');
-export const progress = document.getElementById('progress');
-export const backtop = document.getElementById('backtop');
-
-export const headings = article ? [...article.querySelectorAll('h1[id], h2[id], h3[id], h4[id], h5[id], h6[id], .alert[id]')].filter(h => !h.closest('.hero')) : [];
-export const hasHero = article ? !!article.querySelector('.hero') : false;
-export const mirrorBlocks = article ? [...article.querySelectorAll('.mirror-block')] : [];
-
-export const navHistoryBar = document.getElementById('navHistoryBar');
-export const navClearBtn = document.getElementById('navClearBtn');
-export const navBackBtn = document.getElementById('navBackBtn');
-export const navBackLabel = document.getElementById('navBackLabel');
-export const navForwardBtn = document.getElementById('navForwardBtn');
-export const navForwardLabel = document.getElementById('navForwardLabel');
+export {
+  root, body, article, toc, sidebar, search, count, noResults, settings, progress, backtop,
+  headings, hasHero, mirrorBlocks,
+  navHistoryBar, navClearBtn, navBackBtn, navBackLabel, navForwardBtn, navForwardLabel,
+  setTrustedSvg, safeDecode, prefersReducedMotion, scrollBehavior, setNavOpen, downloadBlob, closeAllPopovers,
+  store, copyToClipboard,
+};
 
 export const hooks = {
   detectActiveHeading: () => null,
@@ -34,59 +25,7 @@ export const hooks = {
 };
 
 const MDD_ROUTES = __ROUTES__;
-
-// Trusted DOM markup helpers (restricted to internal SVG icon templates)
-export function setTrustedSvg(el, svgMarkup) {
-  el.innerHTML = svgMarkup;
-}
-
-export function safeDecode(s) {
-  try { return decodeURIComponent(s); } catch (_) { return s; }
-}
-
-export function prefersReducedMotion() {
-  return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-}
-
-export function scrollBehavior() {
-  return prefersReducedMotion() ? 'auto' : 'smooth';
-}
-
-export function setNavOpen(open) {
-  body.classList.toggle('nav-open', Boolean(open));
-  const btn = document.getElementById('navBtn');
-  if (btn) btn.setAttribute('aria-expanded', String(Boolean(open)));
-}
-
-export function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-export function closeAllPopovers() {
-  const dropdownMenu = document.getElementById('dropdownMenu');
-  const menuBtn = document.getElementById('menuBtn');
-  if (dropdownMenu) dropdownMenu.classList.remove('open');
-  if (menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
-
-  if (settings) settings.classList.remove('open');
-  const settingsBtn = document.getElementById('settingsBtn');
-  if (settingsBtn) settingsBtn.setAttribute('aria-expanded', 'false');
-
-  const docStats = document.getElementById('docStats');
-  if (docStats && !docStats.hidden) {
-    docStats.hidden = true;
-    docStats.classList.remove('open');
-    const docStatsBtn = document.getElementById('docStatsBtn');
-    if (docStatsBtn) docStatsBtn.setAttribute('aria-expanded', 'false');
-  }
-}
+const MDD_PALETTE = __PALETTE__;
 
 // ── Bidirectional Navigation Stack ──────────────────────────────────────────
 export const backStack = [];
@@ -253,15 +192,6 @@ export function navigateHistoryForward() {
   if (next.id) hooks.setActive(next.id);
 }
 
-export const store = {
-  get(key, fallback) {
-    try { return localStorage.getItem(key) ?? fallback; } catch (_) { return fallback; }
-  },
-  set(key, value) {
-    try { localStorage.setItem(key, value); } catch (_) {}
-  }
-};
-
 export function onScrollEnd(callback) {
   let done = false;
   let timer;
@@ -328,10 +258,10 @@ export function setAccent(hex, isInitial = false) {
   root.style.setProperty('--accent-rgb', hexToRgb(hex));
   const fg = getContrastFg(hex);
   root.style.setProperty('--accent-fg', fg);
-  root.style.setProperty('--accent-tint-dark', `color-mix(in srgb, __BASE_DARK_BG__ __DARK_BG_MIX__, ${hex} __DARK_BG_TINT__)`);
-  root.style.setProperty('--accent-surface-dark', `color-mix(in srgb, __BASE_DARK_SURFACE__ __DARK_SURF_MIX__, ${hex} __DARK_SURF_TINT__)`);
-  root.style.setProperty('--accent-tint-light', `color-mix(in srgb, __BASE_LIGHT_BG__ __LIGHT_BG_MIX__, ${hex} __LIGHT_BG_TINT__)`);
-  root.style.setProperty('--accent-surface-light', `color-mix(in srgb, __BASE_LIGHT_SURFACE__ __LIGHT_SURF_MIX__, ${hex} __LIGHT_SURF_TINT__)`);
+  root.style.setProperty('--accent-tint-dark', `color-mix(in srgb, ${MDD_PALETTE.darkBg} ${MDD_PALETTE.darkBgMix}, ${hex} ${MDD_PALETTE.darkBgTint})`);
+  root.style.setProperty('--accent-surface-dark', `color-mix(in srgb, ${MDD_PALETTE.darkSurface} ${MDD_PALETTE.darkSurfMix}, ${hex} ${MDD_PALETTE.darkSurfTint})`);
+  root.style.setProperty('--accent-tint-light', `color-mix(in srgb, ${MDD_PALETTE.lightBg} ${MDD_PALETTE.lightBgMix}, ${hex} ${MDD_PALETTE.lightBgTint})`);
+  root.style.setProperty('--accent-surface-light', `color-mix(in srgb, ${MDD_PALETTE.lightSurface} ${MDD_PALETTE.lightSurfMix}, ${hex} ${MDD_PALETTE.lightSurfTint})`);
 
   const dark = darkenHex(hex);
   const [targetH, targetS, targetL] = hexToHsl(hex);
@@ -479,29 +409,3 @@ const initialMode = store.get(`mdd_mode_${location.pathname}`, 'read');
 setAccent(initialAccent, true);
 setTheme(initialTheme, true);
 setMode(initialMode, true);
-
-// ── Shared Clipboard Helper ────────────────────────────────────────────────
-export async function copyToClipboard(text) {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (_) {}
-  }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.top = '-9999px';
-    ta.style.left = '-9999px';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
-  } catch (_) {
-    return false;
-  }
-}

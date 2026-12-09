@@ -355,6 +355,8 @@ Windows workflows can leverage `build.ps1` for complete validation or rapid iter
 - **Standard Mode** (`.\build.ps1`): Sequentially compiles the project, runs ESLint, runs full TypeScript typechecking (`typecheck:all`), runs all Jest suites, and regenerates `index.html` and `showcase/showcase.html`.
 - **Let It Rip Mode** (`.\build.ps1 -lip` or `.\build.ps1 -LetItRip`): High-speed development mode. Skips static linting and typecheck passes, runs test suites with optimized parallel workers (`--maxWorkers=50%`), regenerates `index.html` and `showcase/showcase.html`, and returns immediately without an interactive prompt.
 
+Three TypeScript configs separate concerns: `tsconfig.json` covers `src/` for production builds, `tsconfig.check.json` extends it to include `tests/` and `tools/`, and `tsconfig.client.json` checks browser JS in `templates/app/` under DOM types.
+
 ---
 
 ## License
