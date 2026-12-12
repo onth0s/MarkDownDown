@@ -19,4 +19,5 @@ await build({
     '__VERSION__': JSON.stringify(pkg.version),
   },
   external: ['node:fs', 'node:path', 'node:os', 'esbuild'],
+  logOverride: { 'empty-import-meta': 'silent' },
 });

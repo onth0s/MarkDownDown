@@ -103,13 +103,28 @@ describe('CLI executeCompile and executeCheck runtime coverage', () => {
       }
     };
 
-    expect(await run([])).toBe(1);
-    expect(await run(['--spec'])).toBe(0);
-    await withTmpDir('mdpp-cli-html-', async (dir) => {
-      const htmlPath = path.join(dir, 'artifact.html');
-      fs.writeFileSync(htmlPath, '<html></html>', 'utf8');
-      expect(await run([htmlPath])).toBe(1);
-    });
+    let stdoutBuf = '';
+    const origStdoutWrite = process.stdout.write.bind(process.stdout);
+    const origStderrWrite = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      stdoutBuf += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = (() => true) as typeof process.stderr.write;
+
+    try {
+      expect(await run([])).toBe(1);
+      expect(await run(['--spec'])).toBe(0);
+      expect(stdoutBuf.length).toBeGreaterThan(100);
+      await withTmpDir('mdpp-cli-html-', async (dir) => {
+        const htmlPath = path.join(dir, 'artifact.html');
+        fs.writeFileSync(htmlPath, '<html></html>', 'utf8');
+        expect(await run([htmlPath])).toBe(1);
+      });
+    } finally {
+      process.stdout.write = origStdoutWrite;
+      process.stderr.write = origStderrWrite;
+    }
   });
 
   test('resolveCheckTargets handles two-file order, missing files, and deduplicated candidates', () => {
